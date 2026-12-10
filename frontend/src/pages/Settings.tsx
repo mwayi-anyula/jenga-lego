@@ -16,11 +16,11 @@ export default function SettingsPage() {
   const { t } = useI18n();
   const me = useMe();
   const tabs: { to: string; key: MessageKey; show: boolean }[] = [
-    { to: "profile", key: "settings.profile", show: true },
-    { to: "users", key: "settings.users", show: me.permissions.admin },
-    { to: "backups", key: "settings.backups", show: me.permissions.admin },
-    { to: "downloads", key: "settings.imports", show: me.permissions.import },
-    { to: "about", key: "settings.about", show: true },
+    { to: "/settings/profile", key: "settings.profile", show: true },
+    { to: "/settings/users", key: "settings.users", show: me.permissions.admin },
+    { to: "/settings/backups", key: "settings.backups", show: me.permissions.admin },
+    { to: "/settings/downloads", key: "settings.imports", show: me.permissions.import },
+    { to: "/settings/about", key: "settings.about", show: true },
   ];
   return (
     <div className="mx-auto max-w-4xl">
@@ -33,13 +33,13 @@ export default function SettingsPage() {
         ))}
       </nav>
       <Routes>
-        <Route index element={<Navigate to="profile" replace />} />
+        <Route index element={<Navigate to="/settings/profile" replace />} />
         <Route path="profile" element={<Profile />} />
         {me.permissions.admin && <Route path="users" element={<Users />} />}
         {me.permissions.admin && <Route path="backups" element={<Backups />} />}
         <Route path="downloads" element={<ImportJobs limit={50} />} />
         <Route path="about" element={<About />} />
-        <Route path="*" element={<Navigate to="profile" replace />} />
+        <Route path="*" element={<Navigate to="/settings/profile" replace />} />
       </Routes>
     </div>
   );
