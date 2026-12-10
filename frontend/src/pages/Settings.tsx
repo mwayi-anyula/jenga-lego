@@ -433,6 +433,7 @@ function About() {
       {q.data && (
         <dl className="mt-3 grid grid-cols-2 gap-2">
           <dt className="text-neutral-500">Version</dt><dd className="font-mono">{q.data.version}</dd>
+          <dt className="text-neutral-500">Frontend build</dt><dd className="font-mono">{__BUILD_TIME__.replace("T", " ").slice(0, 16)} UTC</dd>
           <dt className="text-neutral-500">Status</dt><dd className={q.data.status === "ok" ? "text-emerald-600" : "text-red-600"}>{q.data.status}</dd>
           <dt className="text-neutral-500">Database</dt><dd>{q.data.database ? "OK" : "Error"}</dd>
           <dt className="text-neutral-500">Storage</dt><dd>{q.data.storage_writable ? "OK" : "Not writable"}</dd>
