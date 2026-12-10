@@ -41,7 +41,7 @@ export default function SetupPage() {
         </label>
         <label className="block">
           <span className="label">{t("auth.password")}</span>
-          <input className="input" type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+          <input className="input" type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           <span className="mt-1 block text-xs text-neutral-500">{t("auth.passwordHint")}</span>
         </label>
         {error && <p className="text-sm text-red-600" role="alert">{error}</p>}

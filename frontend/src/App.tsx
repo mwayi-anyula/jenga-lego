@@ -19,6 +19,7 @@ import DiscoverPage from "./pages/Discover";
 import UploadPage from "./pages/Upload";
 import SettingsPage from "./pages/Settings";
 
+const SimplePage = lazy(() => import("./pages/Simple"));
 const ReaderPage = lazy(() => import("./pages/Reader"));
 
 export default function App() {
@@ -37,6 +38,14 @@ export default function App() {
           </div>
         ) : !me ? (
           needsSetup ? <SetupPage /> : <LoginPage />
+        ) : me.ui_mode === "simple" ? (
+          // Child-friendly two-step interface: booklet tiles, then the reader.
+          <Suspense fallback={<Loading />}>
+            <Routes>
+              <Route path="/read/:manualId" element={<ReaderPage />} />
+              <Route path="*" element={<SimplePage />} />
+            </Routes>
+          </Suspense>
         ) : (
           <Routes>
             <Route

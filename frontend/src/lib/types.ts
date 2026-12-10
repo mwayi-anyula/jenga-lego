@@ -7,6 +7,28 @@ export type Lang = "en" | "de";
 export const BUILD_STATUSES: BuildStatus[] = ["not_started", "building", "completed", "partial", "disassembled", "incomplete"];
 export const OWNERSHIPS: Ownership[] = ["not_owned", "owned", "wishlist"];
 
+export type UiMode = "full" | "simple";
+
+/** One booklet tile in the simple (child-friendly) interface. */
+export interface SimpleBooklet {
+  manual_id: number;
+  set_id: number;
+  set_number: string;
+  set_name: string;
+  image: string | null;
+  booklet_number: number;
+  booklet_count: number;
+  page: number | null;
+  page_count: number | null;
+  last_activity: string | null;
+}
+
+export interface LoginProfile {
+  username: string;
+  display_name: string;
+  ui_mode: UiMode;
+}
+
 export interface User {
   id: number;
   username: string;
@@ -18,6 +40,8 @@ export interface User {
   can_edit_catalog: boolean;
   language: Lang | null;
   theme: ThemePref;
+  ui_mode: UiMode;
+  has_password: boolean;
   must_change_password: boolean;
   created_at: string;
   last_login_at: string | null;

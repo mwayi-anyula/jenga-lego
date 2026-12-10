@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { UserPlus, Trash2, KeyRound, Power, Download, Upload, RotateCcw, ShieldCheck, DatabaseBackup, Loader2 } from "lucide-react";
+import { UserPlus, Trash2, KeyRound, Power, TriangleAlert, Download, Upload, RotateCcw, ShieldCheck, DatabaseBackup, Loader2 } from "lucide-react";
 import { api, ApiError, uploadWithProgress } from "../lib/api";
 import { useI18n, type MessageKey } from "../i18n";
 import { useAuth, useMe } from "../lib/auth";
-import type { BackupInfo, BackupSchedule, BackupState, Lang, Me, Role, ThemePref, User } from "../lib/types";
+import type { BackupInfo, BackupSchedule, BackupState, Lang, Me, Role, ThemePref, UiMode, User } from "../lib/types";
 import { applyTheme } from "../lib/theme";
 import { ConfirmDialog, Field, Modal, PageHeader, ProgressBar, Segmented, Spinner } from "../components/ui";
 import { useToast } from "../components/Toast";
@@ -53,7 +53,7 @@ function Profile() {
   const [name, setName] = useState(me.display_name);
   const [pw, setPw] = useState({ current_password: "", new_password: "" });
 
-  const patch = async (body: Partial<{ display_name: string; language: Lang | null; theme: ThemePref }>) => {
+  const patch = async (body: Partial<{ display_name: string; language: Lang | null; theme: ThemePref; ui_mode: UiMode }>) => {
     try {
       const res = await api<Me>("/auth/me", { method: "PATCH", body });
       qc.setQueryData(["me"], res);
@@ -67,7 +67,7 @@ function Profile() {
     try {
       await api("/auth/change-password", { body: pw });
       setPw({ current_password: "", new_password: "" });
-      toast(t("settings.passwordChanged"));
+      toast(pw.new_password ? t("settings.passwordChanged") : t("settings.passwordRemoved"));
       qc.invalidateQueries({ queryKey: ["me"] });
     } catch (err) {
       toast(err instanceof ApiError && err.code === "wrong_password" ? t("settings.wrongPassword") : errorMessage(err, t), "error");
@@ -112,16 +112,37 @@ function Profile() {
             options={(["system", "light", "dark"] as ThemePref[]).map((v) => ({ value: v, label: t(`settings.theme.${v}` as MessageKey) }))}
           />
         </div>
+        <div>
+          <p className="label">{t("settings.uiMode")}</p>
+          {me.role === "child" ? (
+            <p className="text-sm">{t(`settings.uiMode.${me.ui_mode}` as MessageKey)} <span className="text-neutral-500">· {t("settings.uiModeLocked")}</span></p>
+          ) : (
+            <Segmented<UiMode>
+              value={me.ui_mode}
+              onChange={(v) => patch({ ui_mode: v })}
+              options={(["full", "simple"] as UiMode[]).map((v) => ({ value: v, label: t(`settings.uiMode.${v}` as MessageKey) }))}
+            />
+          )}
+          <p className="mt-2 text-xs text-neutral-500">{t("settings.uiModeHint")}</p>
+        </div>
       </section>
 
       <section className="card p-5">
-        <h2 className="mb-4 text-lg font-semibold">{t("settings.password")}</h2>
-        <form onSubmit={changePw} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <Field label={t("settings.currentPassword")}><input className="input" type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} required /></Field>
-          <Field label={t("settings.newPassword")}><input className="input" type="password" autoComplete="new-password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required /></Field>
+        <h2 className="mb-4 text-lg font-semibold">{me.has_password ? t("settings.password") : t("settings.setPassword")}</h2>
+        {!me.has_password && (
+          <p className={`mb-4 flex gap-2 rounded-xl p-3 text-sm ${me.role === "admin" ? "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"}`}>
+            {me.role === "admin" && <TriangleAlert className="h-5 w-5 shrink-0" />}
+            {me.role === "admin" ? t("settings.noPasswordAdmin") : t("settings.noPassword")}
+          </p>
+        )}
+        <form onSubmit={changePw} className={`grid gap-3 sm:items-end ${me.has_password ? "sm:grid-cols-[1fr_1fr_auto]" : "sm:grid-cols-[1fr_auto]"}`}>
+          {me.has_password && (
+            <Field label={t("settings.currentPassword")}><input className="input" type="password" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} required /></Field>
+          )}
+          <Field label={t("settings.newPassword")}><input className="input" type="password" autoComplete="new-password" minLength={8} value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} required={!me.has_password} /></Field>
           <button className="btn-primary">{t("common.save")}</button>
         </form>
-        <p className="mt-2 text-xs text-neutral-500">{t("auth.passwordHint")}</p>
+        <p className="mt-2 text-xs text-neutral-500">{me.has_password ? `${t("auth.passwordHint")} ${t("settings.removePasswordHint")}` : t("auth.passwordHint")}</p>
       </section>
     </div>
   );
@@ -143,6 +164,7 @@ function Users() {
     try {
       await api(`/users/${u.id}`, { method: "PATCH", body });
       qc.invalidateQueries({ queryKey: ["users"] });
+      if (u.id === me.id) qc.invalidateQueries({ queryKey: ["me"] });
     } catch (e) {
       toast(errorMessage(e, t), "error");
     }
@@ -174,12 +196,16 @@ function Users() {
                     {u.id === me.id && <span className="ml-1 text-xs text-neutral-500">({t("users.you")})</span>}
                   </p>
                   <p className="text-xs text-neutral-500">
-                    {u.is_active ? t("users.active") : <span className="text-red-600">{t("users.disabled")}</span>} · {t("users.lastLogin")}: {u.last_login_at ? f.dateTime(u.last_login_at + "Z") : t("users.never")}
+                    {u.is_active ? t("users.active") : <span className="text-red-600">{t("users.disabled")}</span>}
+                    {!u.has_password && <> · <span className="text-amber-600 dark:text-amber-400">{t("users.noPassword")}</span></>} · {t("users.lastLogin")}: {u.last_login_at ? f.dateTime(u.last_login_at + "Z") : t("users.never")}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
                   <select className="input min-h-10 w-auto" value={u.role} onChange={(e) => patchUser(u, { role: e.target.value })} aria-label={t("users.role")} disabled={u.id === me.id}>
                     {(["admin", "standard", "child"] as Role[]).map((r) => <option key={r} value={r}>{t(`users.role.${r}` as MessageKey)}</option>)}
+                  </select>
+                  <select className="input min-h-10 w-auto" value={u.ui_mode} onChange={(e) => patchUser(u, { ui_mode: e.target.value })} aria-label={t("users.uiMode")} title={t("users.uiMode")}>
+                    {(["full", "simple"] as UiMode[]).map((m) => <option key={m} value={m}>{t(`settings.uiMode.${m}` as MessageKey)}</option>)}
                   </select>
                   <button className="icon-btn" title={t("users.resetPassword")} aria-label={t("users.resetPassword")} onClick={() => setResetFor(u)}><KeyRound className="h-5 w-5" /></button>
                   {u.id !== me.id && (
@@ -220,7 +246,7 @@ function AddUserModal({ open, onClose }: { open: boolean; onClose: () => void })
   const { t } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
-  const empty = { username: "", display_name: "", password: "", role: "standard" as Role };
+  const empty = { username: "", display_name: "", password: "", role: "standard" as Role, ui_mode: "full" as UiMode };
   const [form, setForm] = useState(empty);
   useEffect(() => {
     if (open) setForm(empty);
@@ -236,14 +262,19 @@ function AddUserModal({ open, onClose }: { open: boolean; onClose: () => void })
     }
   };
   return (
-    <Modal open={open} onClose={onClose} title={t("users.add")} footer={<><button className="btn-secondary" onClick={onClose}>{t("common.cancel")}</button><button className="btn-primary" onClick={save} disabled={form.username.length < 2 || form.password.length < 8}>{t("common.create")}</button></>}>
+    <Modal open={open} onClose={onClose} title={t("users.add")} footer={<><button className="btn-secondary" onClick={onClose}>{t("common.cancel")}</button><button className="btn-primary" onClick={save} disabled={form.username.length < 2 || (form.password.length > 0 && form.password.length < 8)}>{t("common.create")}</button></>}>
       <div className="space-y-3">
         <Field label={t("auth.username")}><input className="input" autoCapitalize="none" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value.replace(/[^A-Za-z0-9_.@-]/g, "") })} /></Field>
         <Field label={t("auth.displayName")}><input className="input" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} /></Field>
         <Field label={t("auth.password")} hint={t("auth.passwordHint")}><input className="input" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
         <Field label={t("users.role")}>
-          <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
+          <select className="input" value={form.role} onChange={(e) => { const role = e.target.value as Role; setForm({ ...form, role, ui_mode: role === "child" ? "simple" : "full" }); }}>
             {(["standard", "child", "admin"] as Role[]).map((r) => <option key={r} value={r}>{t(`users.role.${r}` as MessageKey)}</option>)}
+          </select>
+        </Field>
+        <Field label={t("users.uiMode")} hint={t("settings.uiModeHint")}>
+          <select className="input" value={form.ui_mode} onChange={(e) => setForm({ ...form, ui_mode: e.target.value as UiMode })}>
+            {(["full", "simple"] as UiMode[]).map((m) => <option key={m} value={m}>{t(`settings.uiMode.${m}` as MessageKey)}</option>)}
           </select>
         </Field>
       </div>
@@ -253,6 +284,7 @@ function AddUserModal({ open, onClose }: { open: boolean; onClose: () => void })
 
 function ResetPasswordModal({ user, onClose }: { user: User | null; onClose: () => void }) {
   const { t } = useI18n();
+  const qc = useQueryClient();
   const toast = useToast();
   const [pw, setPw] = useState("");
   useEffect(() => setPw(""), [user]);
@@ -260,14 +292,15 @@ function ResetPasswordModal({ user, onClose }: { user: User | null; onClose: () 
     if (!user) return;
     try {
       await api(`/users/${user.id}/reset-password`, { body: { new_password: pw, must_change: true } });
-      toast(t("users.passwordReset"));
+      toast(pw ? t("users.passwordReset") : t("users.passwordCleared"));
+      qc.invalidateQueries({ queryKey: ["users"] });
       onClose();
     } catch (e) {
       toast(errorMessage(e, t), "error");
     }
   };
   return (
-    <Modal open={!!user} onClose={onClose} title={`${t("users.resetPassword")}: ${user?.username ?? ""}`} footer={<><button className="btn-secondary" onClick={onClose}>{t("common.cancel")}</button><button className="btn-primary" disabled={pw.length < 8} onClick={save}>{t("common.save")}</button></>}>
+    <Modal open={!!user} onClose={onClose} title={`${t("users.resetPassword")}: ${user?.username ?? ""}`} footer={<><button className="btn-secondary" onClick={onClose}>{t("common.cancel")}</button><button className={pw ? "btn-primary" : "btn-danger"} disabled={pw.length > 0 && pw.length < 8} onClick={save}>{pw ? t("common.save") : t("users.removePassword")}</button></>}>
       <Field label={t("settings.newPassword")} hint={t("auth.passwordHint")}><input className="input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
     </Modal>
   );

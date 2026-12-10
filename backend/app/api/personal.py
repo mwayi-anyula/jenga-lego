@@ -392,3 +392,60 @@ def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_
         "recently_viewed": recent(limit=12, user=user, db=db),
         "recently_added": [set_summary(s, c, b, cnt) for s, c, b, cnt in recent_added],
     }
+
+
+# ---- simple (child-friendly) mode -----------------------------------------------------
+@router.get("/simple/booklets")
+def simple_booklets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Every booklet that has a PDF, grouped by set, most recently built/read sets first.
+
+    Activity per set = latest of: reading progress on any of its booklets, build status change,
+    build session start. Sets without activity follow, ordered by name. Within a set, booklets
+    keep their booklet order so "1, 2, 3" reads naturally for kids.
+    """
+    activity: dict[int, object] = {}
+
+    def bump(set_id: int, ts) -> None:
+        if ts is not None and (set_id not in activity or ts > activity[set_id]):
+            activity[set_id] = ts
+
+    progress: dict[int, ReadingProgress] = {}
+    for p, set_id in db.execute(
+        select(ReadingProgress, Manual.set_id).join(Manual, Manual.id == ReadingProgress.manual_id).where(ReadingProgress.user_id == user.id)
+    ):
+        progress[p.manual_id] = p
+        bump(set_id, p.updated_at)
+    for b in db.scalars(select(Build).where(Build.user_id == user.id, Build.status != "not_started")):
+        bump(b.set_id, b.updated_at)
+    for set_id, ts in db.execute(
+        select(BuildSession.set_id, func.max(BuildSession.started_at)).where(BuildSession.user_id == user.id).group_by(BuildSession.set_id)
+    ):
+        bump(set_id, ts)
+
+    rows = db.execute(select(Manual, LegoSet).join(LegoSet, LegoSet.id == Manual.set_id)).all()
+    counts: dict[int, int] = {}
+    for m, _ in rows:
+        counts[m.set_id] = counts.get(m.set_id, 0) + 1
+
+    def key(row):
+        m, s = row
+        ts = activity.get(s.id)
+        # Active sets first (newest first), then the rest alphabetically.
+        return (0 if ts else 1, -(ts.timestamp()) if ts else 0, s.name.lower(), s.id, m.booklet_number, m.id)
+
+    out = []
+    for m, s in sorted(rows, key=key):
+        p = progress.get(m.id)
+        out.append({
+            "manual_id": m.id,
+            "set_id": s.id,
+            "set_number": s.set_number,
+            "set_name": s.name,
+            "image": image_src(s),
+            "booklet_number": m.booklet_number,
+            "booklet_count": counts[s.id],
+            "page": p.page if p else None,
+            "page_count": m.page_count,
+            "last_activity": activity[s.id].isoformat() if s.id in activity else None,
+        })
+    return out

@@ -7,7 +7,7 @@ import { ToastProvider } from "../components/Toast";
 
 const me = {
   id: 1, username: "admin", display_name: "Admin", role: "admin", is_active: true, can_import: true, can_upload: true,
-  can_edit_catalog: true, language: "en", theme: "system", must_change_password: false, created_at: "", last_login_at: null,
+  can_edit_catalog: true, language: "en", theme: "system", ui_mode: "full", has_password: true, must_change_password: false, created_at: "", last_login_at: null,
   permissions: { import: true, upload: true, edit_catalog: true, admin: true },
 };
 vi.mock("../lib/auth", () => ({ useMe: () => me, useAuth: () => ({ me, logout: async () => undefined }) }));

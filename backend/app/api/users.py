@@ -48,6 +48,7 @@ def create_user(body: UserCreateIn, admin: User = Depends(require_admin), db: Se
         display_name=body.display_name or body.username,
         password_hash=hash_password(body.password),
         role=body.role,
+        ui_mode=body.ui_mode or ("simple" if body.role == "child" else "full"),
         language=body.language,
         **perms,
     )
@@ -67,6 +68,8 @@ def update_user(user_id: int, body: UserUpdateIn, admin: User = Depends(require_
         raise HTTPException(status.HTTP_409_CONFLICT, "last_admin")
     if body.display_name is not None:
         user.display_name = body.display_name
+    if body.ui_mode is not None:
+        user.ui_mode = body.ui_mode
     if body.role is not None and body.role != user.role:
         user.role = body.role
         for k, v in ROLE_DEFAULTS[body.role].items():
@@ -91,7 +94,8 @@ def reset_password(user_id: int, body: PasswordResetIn, admin: User = Depends(re
     if user is None:
         raise HTTPException(404, "user_not_found")
     user.password_hash = hash_password(body.new_password)
-    user.must_change_password = body.must_change and user.id != admin.id
+    # Clearing a password (empty) makes it a passwordless account: nothing to change.
+    user.must_change_password = body.must_change and bool(body.new_password) and user.id != admin.id
     if user.id != admin.id:
         db.query(AuthSession).filter(AuthSession.user_id == user.id).delete()
     log.info("password reset", extra={"by": admin.username, "user": user.username})

@@ -75,6 +75,17 @@ def setup_status(db: Session = Depends(get_db)) -> dict:
     return {"needs_setup": (db.scalar(select(func.count(User.id))) or 0) == 0}
 
 
+@router.get("/profiles")
+def profiles(db: Session = Depends(get_db)) -> list[dict]:
+    """Active accounts without a password, shown as one-tap sign-in tiles on the login page.
+
+    Only accounts that need no password are listed, so nothing is revealed that a blank
+    password would not already open.
+    """
+    users = db.scalars(select(User).where(User.is_active.is_(True), User.password_hash == "").order_by(User.display_name, User.username))
+    return [{"username": u.username, "display_name": u.display_name or u.username, "ui_mode": u.ui_mode} for u in users]
+
+
 @router.post("/setup", response_model=MeOut, status_code=201)
 def setup(body: SetupIn, request: Request, response: Response, db: Session = Depends(get_db)):
     if (db.scalar(select(func.count(User.id))) or 0) > 0:
@@ -146,12 +157,19 @@ def update_me(body: ProfileIn, user: User = Depends(get_current_user), db: Sessi
         user.language = body.language
     if body.theme is not None:
         user.theme = body.theme
+    if body.ui_mode is not None and body.ui_mode != user.ui_mode:
+        # Children cannot leave the simple interface on their own; an admin sets it for them.
+        if user.role == "child":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "ui_mode_locked")
+        user.ui_mode = body.ui_mode
     db.flush()
     return me_out(user)
 
 
 @router.post("/change-password", status_code=204)
 def change_password(body: PasswordChangeIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    # Accounts without a password accept an empty current password; an empty new password
+    # removes the password (passwords are optional).
     if not verify_password(user.password_hash, body.current_password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_password")
     user.password_hash = hash_password(body.new_password)

@@ -111,7 +111,9 @@ Keyboard shortcuts in the reader: `←`/`→` or `PageUp`/`PageDown` turn pages,
 
 ## Users and permissions
 
-Administrators manage users in *Settings → Users*: create, change role, disable/enable, reset passwords (the user must choose a new one) and delete. The last active administrator can't be removed.
+Administrators manage users in *Settings → Users*: create, change role, disable/enable, reset passwords (the user must choose a new one) or remove them and delete. The last active administrator can't be removed.
+
+**Passwords are optional.** Leave the password empty when creating a user (or remove it later in *Settings → Profile* or *Settings → Users*) and the account signs in without one. Accounts without a password appear as big one-tap tiles ("Who is building?") on the sign-in page, which is handy for kids. Anyone who can reach the app can open those accounts, so keep a password on administrator accounts.
 
 | | Administrator | Standard user | Child profile |
 | --- | --- | --- | --- |
@@ -123,6 +125,15 @@ Administrators manage users in *Settings → Users*: create, change role, disabl
 | Users, backups | ✓ | – | – |
 
 Passwords are hashed with Argon2id. Sessions are random tokens stored hashed in the database and sent as HttpOnly, SameSite cookies. Logins are rate-limited per IP and per username.
+
+## Simple interface (child-friendly)
+
+Each user can use the normal interface or a **simple** one. The simple interface has two steps:
+
+1. A grid of big picture tiles, one per booklet that has a PDF. Sets you built or read most recently come first, the rest follow alphabetically. A search box appears when there are many booklets.
+2. Tapping a tile opens the PDF directly at the page where you stopped. The back arrow returns to the tiles.
+
+Switch it in *Settings → Profile → Interface*, or as an administrator per user in *Settings → Users*. New child profiles start in the simple interface, and children can't switch it themselves. Other users can return to the full interface from the menu in the top right.
 
 ## Backups and restore
 

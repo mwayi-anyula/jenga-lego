@@ -2,15 +2,26 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 Role = Literal["admin", "standard", "child"]
 Ownership = Literal["not_owned", "owned", "wishlist"]
 BuildStatus = Literal["not_started", "building", "completed", "partial", "disassembled", "incomplete"]
 Language = Literal["en", "de"]
 ThemePref = Literal["system", "light", "dark"]
+UiMode = Literal["full", "simple"]
+
+
+def _optional_password(v: str) -> str:
+    """Passwords are optional: empty means "no password", otherwise at least 8 characters."""
+    if v and len(v) < 8:
+        raise ValueError("password must be empty or at least 8 characters")
+    return v
+
+
+OptionalPassword = Annotated[str, Field(max_length=256), AfterValidator(_optional_password)]
 
 
 class ORM(BaseModel):
@@ -20,13 +31,13 @@ class ORM(BaseModel):
 # ---- auth / users -------------------------------------------------------------------
 class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=1, max_length=256)
+    password: str = Field(default="", max_length=256)
 
 
 class SetupIn(BaseModel):
     username: str = Field(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9_.@-]+$")
     display_name: str = Field(default="", max_length=128)
-    password: str = Field(min_length=8, max_length=256)
+    password: OptionalPassword = ""
     language: Language | None = None
 
 
@@ -41,6 +52,8 @@ class UserOut(ORM):
     can_edit_catalog: bool
     language: str | None
     theme: str
+    ui_mode: str
+    has_password: bool
     must_change_password: bool
     created_at: datetime
     last_login_at: datetime | None
@@ -54,18 +67,20 @@ class ProfileIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=128)
     language: Language | None = None
     theme: ThemePref | None = None
+    ui_mode: UiMode | None = None
 
 
 class PasswordChangeIn(BaseModel):
-    current_password: str
-    new_password: str = Field(min_length=8, max_length=256)
+    current_password: str = ""
+    new_password: OptionalPassword = ""
 
 
 class UserCreateIn(BaseModel):
     username: str = Field(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9_.@-]+$")
     display_name: str = Field(default="", max_length=128)
-    password: str = Field(min_length=8, max_length=256)
+    password: OptionalPassword = ""
     role: Role = "standard"
+    ui_mode: UiMode | None = None
     can_import: bool | None = None
     can_upload: bool | None = None
     can_edit_catalog: bool | None = None
@@ -74,6 +89,7 @@ class UserCreateIn(BaseModel):
 
 class UserUpdateIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=128)
+    ui_mode: UiMode | None = None
     role: Role | None = None
     is_active: bool | None = None
     can_import: bool | None = None
@@ -82,7 +98,7 @@ class UserUpdateIn(BaseModel):
 
 
 class PasswordResetIn(BaseModel):
-    new_password: str = Field(min_length=8, max_length=256)
+    new_password: OptionalPassword = ""
     must_change: bool = True
 
 

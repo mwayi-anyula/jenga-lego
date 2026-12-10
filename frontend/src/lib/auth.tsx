@@ -51,8 +51,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh: () => meQuery.refetch(),
     logout: async () => {
       await api("/auth/logout", { method: "POST" }).catch(() => undefined);
-      qc.clear();
+      // Keep the "me" query (its observer drives the app) and drop everything else.
+      // qc.clear() would detach that observer and leave the old user on screen.
       qc.setQueryData(["me"], null);
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
     },
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

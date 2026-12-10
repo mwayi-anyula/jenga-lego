@@ -48,11 +48,16 @@ class User(Base):
     can_edit_catalog: Mapped[bool] = mapped_column(Boolean, default=False)
     language: Mapped[str | None] = mapped_column(String(8), nullable=True)
     theme: Mapped[str] = mapped_column(String(8), default="system")
+    ui_mode: Mapped[str] = mapped_column(String(8), default="full")  # full | simple (child-friendly)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     sessions: Mapped[list[AuthSession]] = relationship(back_populates="user", cascade="all, delete-orphan")
+
+    @property
+    def has_password(self) -> bool:
+        return bool(self.password_hash)
 
 
 class AuthSession(Base):

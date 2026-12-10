@@ -18,10 +18,17 @@ MIN_PASSWORD_LENGTH = 8
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    """Argon2id hash, or "" for an account without a password (passwords are optional)."""
+    return _hasher.hash(password) if password else ""
+
+
+def has_password(password_hash: str) -> bool:
+    return bool(password_hash)
 
 
 def verify_password(password_hash: str, password: str) -> bool:
+    if not password_hash:
+        return password == ""
     try:
         return _hasher.verify(password_hash, password)
     except (VerifyMismatchError, VerificationError, InvalidHashError):
@@ -29,6 +36,8 @@ def verify_password(password_hash: str, password: str) -> bool:
 
 
 def needs_rehash(password_hash: str) -> bool:
+    if not password_hash:
+        return False
     try:
         return _hasher.check_needs_rehash(password_hash)
     except InvalidHashError:

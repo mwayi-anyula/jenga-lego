@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useI18n } from "../i18n";
+import { useMe } from "../lib/auth";
 import type { Progress } from "../lib/types";
 import { Spinner } from "../components/ui";
 
@@ -45,6 +46,10 @@ export default function ReaderPage() {
 function Viewer({ info, startPage }: { info: ManualInfo; startPage: number }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const me = useMe();
+  const simple = me.ui_mode === "simple";
+  // In the simple interface "back" always returns to the booklet tiles.
+  const backTo = simple ? "/" : `/sets/${info.set.id}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -213,13 +218,13 @@ function Viewer({ info, startPage }: { info: ManualInfo; startPage: number }) {
           toggleFullscreen();
           break;
         case "Escape":
-          if (!document.fullscreenElement) navigate(`/sets/${info.set.id}`);
+          if (!document.fullscreenElement) navigate(backTo);
           break;
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, page, total, zoomBy, toggleFullscreen, navigate, info.set.id]);
+  }, [go, page, total, zoomBy, toggleFullscreen, navigate, backTo]);
 
   // Touch: swipe to change page (when not zoomed in horizontally), pinch to zoom.
   const touch = useRef<{ x: number; y: number; t: number; dist?: number; scale?: number } | null>(null);
@@ -265,7 +270,7 @@ function Viewer({ info, startPage }: { info: ManualInfo; startPage: number }) {
   return (
     <div ref={rootRef} className="fixed inset-0 z-50 flex flex-col bg-neutral-900 text-white">
       <header className="flex h-14 shrink-0 items-center gap-1 border-b border-white/10 px-2">
-        <Link to={`/sets/${info.set.id}`} className={tb} aria-label={t("common.back")}>
+        <Link to={backTo} className={tb} aria-label={t("common.back")}>
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div className="min-w-0 flex-1 px-1">
@@ -289,9 +294,9 @@ function Viewer({ info, startPage }: { info: ManualInfo; startPage: number }) {
             )}
           </div>
         )}
-        <a className={tb} href={`/api/manuals/${info.id}/file?download=1`} aria-label={t("reader.download")} title={t("reader.download")}>
+        {!simple && <a className={tb} href={`/api/manuals/${info.id}/file?download=1`} aria-label={t("reader.download")} title={t("reader.download")}>
           <Download className="h-5 w-5" />
-        </a>
+        </a>}
         <button className={tb} onClick={toggleFullscreen} aria-label={fullscreen ? t("reader.exitFullscreen") : t("reader.fullscreen")} title={fullscreen ? t("reader.exitFullscreen") : t("reader.fullscreen")}>
           {fullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
         </button>
