@@ -4,7 +4,10 @@
 FROM node:22-alpine AS frontend
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# The npm cache mount survives rebuilds (even --no-cache), so a flaky network only hurts once.
+RUN --mount=type=cache,target=/root/.npm \
+    npm config set fetch-retries 5 && npm config set fetch-retry-maxtimeout 120000 && \
+    (npm ci --no-audit --no-fund --prefer-offline || (sleep 5 && npm ci --no-audit --no-fund --prefer-offline))
 COPY frontend/ ./
 RUN npm run build
 
@@ -12,13 +15,13 @@ RUN npm run build
 FROM python:3.13-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
     JENGA_DATA_DIR=/data \
     JENGA_STATIC_DIR=/app/static
 
 WORKDIR /app/backend
 COPY backend/requirements.txt ./
-RUN pip install -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --retries 5 --timeout 60 -r requirements.txt
 
 COPY backend/ ./
 COPY --from=frontend /build/dist /app/static
