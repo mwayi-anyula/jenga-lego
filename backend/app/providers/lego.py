@@ -259,6 +259,35 @@ def parse_search_page(page_html: str, locale: str) -> list[SetInfo]:
     return list(results.values())
 
 
+CATEGORY_A_RE = re.compile(r"<a\b([^>]*\bdata-test=\"product-overview-category-[^\"]*\"[^>]*)>(.*?)</a>", re.S | re.I)
+HREF_RE = re.compile(r'\bhref="([^"]*)"', re.I)
+LOCALE_PREFIX_RE = re.compile(r"^(?:https?://(?:www\.)?lego\.com)?/[a-z]{2}-[a-z]{2}/", re.I)
+
+
+def category_slug(href: str) -> str:
+    path = LOCALE_PREFIX_RE.sub("", html.unescape(href).split("?")[0].split("#")[0]).strip("/")
+    return path.lower()[:255]
+
+
+def parse_product_categories(page_html: str) -> list[dict]:
+    """Shop categories shown on a lego.com product page ("Shop more like this")."""
+    out: dict[str, dict] = {}
+    for attrs, inner in CATEGORY_A_RE.findall(page_html):
+        href = HREF_RE.search(attrs)
+        name = re.sub(r"<[^>]+>", "", html.unescape(inner)).strip()
+        if not href or not name:
+            continue
+        slug = category_slug(href.group(1))
+        if slug and slug not in out:
+            out[slug] = {"name": name[:128], "slug": slug}
+    return list(out.values())
+
+
+def find_product_url(page_html: str, set_number: str) -> str | None:
+    m = re.search(rf'(?:https://www\.lego\.com)?(/[a-z]{{2}}-[a-z]{{2}}/product/[a-z0-9-]*?-?{set_number})(?=["?#/\s])', page_html, re.I)
+    return f"https://www.lego.com{m.group(1)}" if m else None
+
+
 def instructions_url(set_number: str, locale: str) -> str:
     return f"https://www.lego.com/{locale}/service/building-instructions/{quote(set_number)}"
 
@@ -308,7 +337,24 @@ class LegoProvider:
         info = parse_instructions_page(page, num, url)
         if not info.booklets and not info.name:
             return None
+        self._add_categories(info, page, self._locale(locale))
         return info
+
+    def _add_categories(self, info: SetInfo, bi_page: str, locale: str) -> None:
+        """Best effort: find the set's shop page and read its categories. Never fails the lookup."""
+        try:
+            product_url = find_product_url(bi_page, info.set_number)
+            if not product_url:
+                search = self._fetch(f"https://www.lego.com/{locale}/search?q={info.set_number}")
+                product_url = find_product_url(search, info.set_number) if search else None
+            if not product_url:
+                return
+            info.product_url = product_url
+            product = self._fetch(product_url)
+            if product:
+                info.categories = parse_product_categories(product)
+        except ProviderError as exc:
+            log.info("could not read LEGO categories", extra={"set": info.set_number, "error": str(exc)})
 
     def search(self, query: str, locale: str) -> list[SetInfo]:
         query = (query or "").strip()

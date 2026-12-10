@@ -14,7 +14,7 @@ const SORTS = ["name", "number", "year", "age", "pieces", "added", "theme"] as c
 const AGE_PRESETS: [number | null, number | null, string][] = [
   [null, 5, "≤5"], [6, 8, "6–8"], [9, 12, "9–12"], [13, 17, "13–17"], [18, null, "18+"],
 ];
-const ARRAY_KEYS = ["theme", "subtheme", "ownership", "build_status"];
+const ARRAY_KEYS = ["theme", "subtheme", "category", "ownership", "build_status"];
 const SCALAR_KEYS = ["q", "age_min", "age_max", "pieces_min", "pieces_max", "year_min", "year_max", "has_manuals", "sort", "order"];
 
 function useDebounced<T>(value: T, ms = 300) {
@@ -111,6 +111,18 @@ export function SetBrowser({ fixed = {}, title, subtitle, emptyText }: { fixed?:
             {[...new Map(subthemes.map((s) => [s.name, s])).values()].map((s) => (
               <button key={s.name} className={`chip ${params.getAll("subtheme").includes(s.name) ? "chip-active" : ""}`} onClick={() => toggle("subtheme", s.name)}>
                 {s.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {(facets.data?.categories ?? []).length > 0 && (
+        <div>
+          <p className="label">{t("lib.filter.category")}</p>
+          <div className="flex flex-wrap gap-2">
+            {facets.data!.categories.map((c) => (
+              <button key={c.slug} className={`chip ${params.getAll("category").includes(c.slug) ? "chip-active" : ""}`} onClick={() => toggle("category", c.slug)}>
+                {c.name} <span className="opacity-60">{c.count}</span>
               </button>
             ))}
           </div>

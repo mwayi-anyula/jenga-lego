@@ -99,8 +99,20 @@ export interface SetDetail extends SetSummary {
   source: string;
   updated_at: string | null;
   manuals: Manual[];
+  categories: Category[];
+  product_url: string | null;
   collection: Collection;
   build: Build;
+}
+
+export interface Category {
+  name: string;
+  slug: string;
+}
+
+export interface CategoryFacet extends Category {
+  count: number;
+  image?: string | null;
 }
 
 export interface Paged<T> {
@@ -120,6 +132,7 @@ export interface ThemeFacet {
 
 export interface Facets {
   themes: ThemeFacet[];
+  categories: CategoryFacet[];
   year_range: [number | null, number | null];
   pieces_range: [number | null, number | null];
   age_range: [number | null, number | null];
@@ -209,6 +222,8 @@ export interface DiscoverSet {
   instructions_url: string | null;
   provider: string;
   booklets: Booklet[];
+  categories?: Category[];
+  product_url?: string | null;
   details_loaded: boolean;
   local_set_id: number | null;
 }
@@ -229,6 +244,7 @@ export interface ImportItemT {
 
 export interface ImportJobT {
   id: number;
+  resolve: boolean;
   set_id: number | null;
   set_number: string;
   provider: string;

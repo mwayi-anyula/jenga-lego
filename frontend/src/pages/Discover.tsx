@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, ExternalLink, CheckSquare, Square, Plus, Download, Library as LibraryIcon, RefreshCw, Info } from "lucide-react";
+import { Search, ExternalLink, CheckSquare, Square, Plus, Download, Library as LibraryIcon, RefreshCw, Info, Layers, Tag } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useI18n } from "../i18n";
 import type { Booklet, DiscoverSet } from "../lib/types";
@@ -21,6 +21,14 @@ export default function DiscoverPage() {
   const [locale, setLocale] = useState(() => localStorage.getItem("jenga.region") ?? (lang === "de" ? "de-de" : "en-us"));
   const q = params.get("q") ?? "";
   const [selected, setSelected] = useState<string | null>(null);
+  const [bulkSel, setBulkSel] = useState<Set<string>>(new Set());
+  const toggleBulk = (n: string) =>
+    setBulkSel((s) => {
+      const next = new Set(s);
+      if (next.has(n)) next.delete(n);
+      else next.add(n);
+      return next;
+    });
 
   useEffect(() => {
     localStorage.setItem("jenga.region", locale);
@@ -71,7 +79,8 @@ export default function DiscoverPage() {
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {results.data.results.map((r) => (
-                <button key={r.set_number} onClick={() => setSelected(r.set_number)} className={`card flex items-center gap-3 p-3 text-left transition ${selected === r.set_number ? "ring-2 ring-brand-600" : "hover:shadow-md"}`}>
+                <div key={r.set_number} className="relative">
+                <button onClick={() => setSelected(r.set_number)} className={`card flex w-full items-center gap-3 p-3 pr-12 text-left transition ${selected === r.set_number ? "ring-2 ring-brand-600" : "hover:shadow-md"}`}>
                   <div className="h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-white dark:bg-neutral-800">
                     {r.image_url ? <img src={r.image_url} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-contain" /> : <SetImage src={null} alt="" className="h-full w-full" />}
                   </div>
@@ -81,10 +90,20 @@ export default function DiscoverPage() {
                     {r.local_set_id && <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-600"><LibraryIcon className="h-3 w-3" /> {t("disc.inLibrary")}</p>}
                   </div>
                 </button>
+                <button className="icon-btn absolute right-1 top-1/2 -translate-y-1/2" onClick={() => toggleBulk(r.set_number)} aria-pressed={bulkSel.has(r.set_number)} aria-label={t("disc.selectSet")} title={t("disc.selectSet")}>
+                  {bulkSel.has(r.set_number) ? <CheckSquare className="h-5 w-5 text-brand-600" /> : <Square className="h-5 w-5 text-neutral-400" />}
+                </button>
+                </div>
               ))}
             </div>
           ))}
+          {bulkSel.size > 0 && (
+            <div className="flex justify-end">
+              <BulkConfirmButton numbers={[...bulkSel]} locale={locale} label={t("disc.bulkSelected", { count: bulkSel.size })} onDone={() => setBulkSel(new Set())} />
+            </div>
+          )}
           {selected && <SetImporter key={`${selected}-${locale}`} setNumber={selected} locale={locale} />}
+          <BulkPanel locale={locale} />
           {!q && (
             <div className="card flex gap-3 p-4 text-sm text-neutral-600 dark:text-neutral-300">
               <Info className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
@@ -98,6 +117,85 @@ export default function DiscoverPage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+function parseNumbers(text: string): { valid: string[]; invalid: string[] } {
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  for (const raw of text.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)) {
+    const m = /^#?(\d{3,7})(?:-\d{1,2})?$/.exec(raw);
+    if (m) {
+      if (!valid.includes(m[1])) valid.push(m[1]);
+    } else invalid.push(raw);
+  }
+  return { valid, invalid };
+}
+
+function BulkConfirmButton({ numbers, locale, label, onDone }: { numbers: string[]; locale: string; label: string; onDone: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [includeImage, setIncludeImage] = useState(true);
+  const [includeAdditional, setIncludeAdditional] = useState(true);
+  const run = async () => {
+    setBusy(true);
+    try {
+      const res = await api<{ invalid: string[] }>("/discover/bulk-import", {
+        body: { set_numbers: numbers, locale, include_image: includeImage, include_additional: includeAdditional },
+      });
+      toast(t("disc.queued"));
+      if (res.invalid.length) toast(t("disc.bulkInvalid", { list: res.invalid.join(", ") }), "error");
+      qc.invalidateQueries({ queryKey: ["imports"] });
+      setOpen(false);
+      onDone();
+    } catch (e) {
+      toast(errorMessage(e, t), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button className="btn-primary" disabled={numbers.length === 0} onClick={() => setOpen(true)}>
+        <Download className="h-4 w-4" /> {label}
+      </button>
+      <ConfirmDialog open={open} onClose={() => setOpen(false)} title={t("disc.bulk")} text={t("disc.bulkConfirm", { count: numbers.length })} confirmLabel={t("disc.bulkStart", { count: numbers.length })} busy={busy} onConfirm={run}>
+        <p className="mt-3 font-mono text-xs text-neutral-500">{numbers.join(", ")}</p>
+        <label className="mt-3 flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" checked={includeAdditional} onChange={(e) => setIncludeAdditional(e.target.checked)} className="h-5 w-5 accent-brand-600" />
+          {t("disc.bulkAdditional")}
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" checked={includeImage} onChange={(e) => setIncludeImage(e.target.checked)} className="h-5 w-5 accent-brand-600" />
+          {t("disc.includeImage")}
+        </label>
+      </ConfirmDialog>
+    </>
+  );
+}
+
+function BulkPanel({ locale }: { locale: string }) {
+  const { t } = useI18n();
+  const [text, setText] = useState("");
+  const { valid, invalid } = parseNumbers(text);
+  return (
+    <details className="card p-4 md:p-5">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold">
+        <Layers className="h-5 w-5 text-brand-600" /> {t("disc.bulk")}
+      </summary>
+      <p className="mt-2 text-sm text-neutral-500">{t("disc.bulkText")}</p>
+      <label className="mt-3 block">
+        <span className="label">{t("disc.bulkNumbers")}</span>
+        <textarea className="input font-mono" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("disc.bulkPlaceholder")} />
+      </label>
+      {invalid.length > 0 && <p className="mt-1 text-xs text-red-600">{t("disc.bulkInvalid", { list: invalid.join(", ") })}</p>}
+      <div className="mt-3 flex justify-end">
+        <BulkConfirmButton numbers={valid.slice(0, 100)} locale={locale} label={t("disc.bulkStart", { count: Math.min(valid.length, 100) })} onDone={() => setText("")} />
+      </div>
+    </details>
   );
 }
 
@@ -199,6 +297,13 @@ function SetImporter({ setNumber, locale }: { setNumber: string; locale: string 
           <p className="text-sm text-neutral-500">
             {[info.age_label, `#${info.set_number}`, info.pieces != null ? t("common.pieces", { count: f.number(info.pieces) }) : null, info.year].filter(Boolean).join(" · ")}
           </p>
+          {info.categories && info.categories.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {info.categories.map((c) => (
+                <span key={c.slug} className="chip min-h-7 cursor-default"><Tag className="h-3 w-3" /> {c.name}</span>
+              ))}
+            </div>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             {info.instructions_url && (
               <a href={info.instructions_url} target="_blank" rel="noopener noreferrer" className="btn-secondary min-h-10">

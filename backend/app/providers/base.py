@@ -41,6 +41,8 @@ class SetInfo:
     instructions_url: str | None = None
     provider: str = ""
     booklets: list[BookletInfo] = field(default_factory=list)
+    categories: list[dict] = field(default_factory=list)  # [{"name": "Autos", "slug": "categories/cars/car-toys"}]
+    product_url: str | None = None
     details_loaded: bool = False
 
     def to_dict(self) -> dict:

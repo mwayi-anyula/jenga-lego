@@ -95,6 +95,23 @@ class LegoSet(Base):
     manuals: Mapped[list[Manual]] = relationship(
         back_populates="set", cascade="all, delete-orphan", order_by="Manual.booklet_number"
     )
+    categories: Mapped[list[SetCategory]] = relationship(
+        back_populates="set", cascade="all, delete-orphan", order_by="SetCategory.name"
+    )
+
+
+class SetCategory(Base):
+    """Shop categories from LEGO.com (e.g. "Autos" -> categories/cars/car-toys), or added by hand."""
+
+    __tablename__ = "set_categories"
+    __table_args__ = (UniqueConstraint("set_id", "slug"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    set_id: Mapped[int] = mapped_column(ForeignKey("sets.id", ondelete="CASCADE"), index=True)
+    slug: Mapped[str] = mapped_column(String(255), index=True)
+    name: Mapped[str] = mapped_column(String(128))
+
+    set: Mapped[LegoSet] = relationship(back_populates="categories")
 
 
 class Manual(Base):
@@ -208,6 +225,10 @@ class ImportJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     error: Mapped[str] = mapped_column(Text, default="")
+    # Bulk imports: the worker looks the set up at the provider first, then queues its booklets.
+    resolve: Mapped[bool] = mapped_column(Boolean, default=False)
+    locale: Mapped[str] = mapped_column(String(8), default="en-us")
+    options: Mapped[dict] = mapped_column(JSON, default=dict)
 
     items: Mapped[list[ImportItem]] = relationship(back_populates="job", cascade="all, delete-orphan", order_by="ImportItem.id")
 

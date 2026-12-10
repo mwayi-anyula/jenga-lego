@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, BookOpen, Download, ExternalLink, Pencil, Trash2, Upload, Compass, Play, Pause, Square, Timer, ImagePlus, RefreshCw, MoreVertical, Check,
+  ArrowLeft, BookOpen, Download, ExternalLink, Pencil, Trash2, Upload, Compass, Play, Pause, Square, Timer, ImagePlus, RefreshCw, MoreVertical, Check, Tag,
 } from "lucide-react";
 import { api, uploadWithProgress } from "../lib/api";
 import { useI18n, type MessageKey } from "../i18n";
@@ -118,6 +118,7 @@ function SetView({ s }: { s: SetDetail }) {
               </div>
             ))}
           </dl>
+          <CategoryChips s={s} onChanged={invalidate} />
           {s.description && <p className="mt-5 whitespace-pre-line text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">{s.description}</p>}
           <div className="mt-6 flex flex-wrap gap-2">
             {primary && (
@@ -155,6 +156,41 @@ function SetView({ s }: { s: SetDetail }) {
 
       <EditSetModal open={editOpen} onClose={() => setEditOpen(false)} s={s} onSaved={invalidate} />
       <ConfirmDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} title={t("set.delete")} text={t("set.deleteConfirm", { number: s.set_number })} danger confirmLabel={t("common.delete")} busy={del.isPending} onConfirm={() => del.mutate()} />
+    </div>
+  );
+}
+
+function CategoryChips({ s, onChanged }: { s: SetDetail; onChanged: () => void }) {
+  const { t, lang } = useI18n();
+  const me = useMe();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const fetchCats = async () => {
+    setBusy(true);
+    try {
+      const locale = localStorage.getItem("jenga.region") ?? (lang === "de" ? "de-de" : "en-us");
+      const res = await api<{ found: number }>(`/discover/sets/${s.id}/categories`, { method: "POST", query: { locale } });
+      toast(t("set.categoriesFound", { count: res.found }));
+      onChanged();
+    } catch (e) {
+      toast(errorMessage(e, t), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!s.categories.length && !me.permissions.import) return null;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2">
+      {s.categories.map((c) => (
+        <Link key={c.slug} to={`/library?category=${encodeURIComponent(c.slug)}`} className="chip">
+          <Tag className="h-3 w-3" /> {c.name}
+        </Link>
+      ))}
+      {me.permissions.import && /^\d{3,7}(-\d+)?$/.test(s.set_number) && (
+        <button className="chip" onClick={fetchCats} disabled={busy}>
+          {busy ? <Spinner className="h-3 w-3" /> : <RefreshCw className="h-3 w-3" />} {t("set.fetchCategories")}
+        </button>
+      )}
     </div>
   );
 }
@@ -546,6 +582,7 @@ function EditSetModal({ open, onClose, s, onSaved }: { open: boolean; onClose: (
   const init = () => ({
     name: s.name, theme: s.theme, subtheme: s.subtheme, year: s.year?.toString() ?? "", pieces: s.pieces?.toString() ?? "",
     age_label: s.age_label, age_min: s.age_min?.toString() ?? "", description: s.description, keywords: s.keywords, instructions_url: s.instructions_url ?? "",
+    categories: s.categories.map((c) => c.name).join(", "),
   });
   const [form, setForm] = useState(init);
   useEffect(() => {
@@ -562,6 +599,11 @@ function EditSetModal({ open, onClose, s, onSaved }: { open: boolean; onClose: (
           pieces: form.pieces ? Number(form.pieces) : null,
           age_min: form.age_min ? Number(form.age_min) : form.age_label ? parseFloat(form.age_label.replace(",", ".").replace("½", ".5")) || null : null,
           instructions_url: form.instructions_url || null,
+          categories: form.categories
+            .split(",")
+            .map((n) => n.trim())
+            .filter(Boolean)
+            .map((name) => ({ name, slug: s.categories.find((c) => c.name.toLowerCase() === name.toLowerCase())?.slug })),
         },
       });
       onSaved();
@@ -585,6 +627,7 @@ function EditSetModal({ open, onClose, s, onSaved }: { open: boolean; onClose: (
         {inp("age_min", t("common.age"), { type: "number", min: 0, step: 0.5 })}
         <div className="sm:col-span-2">{inp("instructions_url", t("set.instructionsUrl"), { type: "url" })}</div>
         <div className="sm:col-span-2">{inp("keywords", t("set.keywords"))}</div>
+        <div className="sm:col-span-2"><Field label={t("set.categories")} hint={t("set.categoriesHint")}><input className="input" value={form.categories} onChange={(e) => setForm({ ...form, categories: e.target.value })} /></Field></div>
         <div className="sm:col-span-2"><Field label={t("common.description")}><textarea className="input" rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field></div>
       </div>
     </Modal>

@@ -12,9 +12,11 @@ from sqlalchemy import select
 from ..config import get_settings
 from ..db import session_factory
 from ..models import ImportItem, ImportJob, LegoSet, Manual, utcnow
-from ..providers.base import get_provider
+from ..providers.base import ProviderError, get_provider
 from ..providers.http import BlockedUrlError, open_stream
 from ..storage import InvalidPdfError, remove_quietly
+from .catalog import queue_items, upsert_set
+from .provider_cache import cache_get, cache_put, set_key
 from .images import InvalidImageError, MAX_IMAGE_BYTES, store_set_image
 from .manuals import DuplicateManualError, ingest_pdf, new_tmp_path
 
@@ -94,6 +96,49 @@ class ImportWorker:
             finally:
                 self._idle.set()
 
+    def _resolve(self, job_id: int) -> bool:
+        """Bulk jobs: look the set up at the provider, add it to the catalog and queue its booklets."""
+        Session = session_factory()
+        with Session() as db:
+            job = db.get(ImportJob, job_id)
+            provider = get_provider(job.provider)
+            key = set_key(provider.name, job.locale, job.set_number)
+            info = cache_get(db, key)
+            number, locale = job.set_number, job.locale
+        if info is None:
+            try:
+                found = provider.get_set(number, locale)
+            except ProviderError as exc:
+                self._fail_job(job_id, str(exc))
+                return False
+            if found is None:
+                self._fail_job(job_id, f"Set {number} was not found on {provider.label}")
+                return False
+            info = found.to_dict()
+        with Session() as db:
+            cache_put(db, key, info)
+            job = db.get(ImportJob, job_id)
+            if job.status == "cancelled":
+                db.commit()
+                return False
+            lego_set = upsert_set(db, number, provider.name, locale, info)
+            job.set_id = lego_set.id
+            opts = job.options or {}
+            booklets = [b for b in info.get("booklets", []) if opts.get("include_additional", True) or not b.get("additional")]
+            queue_items(db, job, lego_set, booklets, bool(opts.get("include_image", True)), provider.is_allowed_download)
+            if not booklets:
+                job.error = f"{provider.label} lists no downloadable booklets for this set"
+            job.resolve = False
+            db.commit()
+        return True
+
+    def _fail_job(self, job_id: int, error: str) -> None:
+        with session_factory()() as db:
+            job = db.get(ImportJob, job_id)
+            if job:
+                job.status, job.error, job.finished_at = "failed", error[:4000], utcnow()
+                db.commit()
+
     def process_job(self, job_id: int) -> None:
         Session = session_factory()
         with Session() as db:
@@ -101,7 +146,14 @@ class ImportWorker:
             if job is None or job.status not in ("queued", "running"):
                 return
             job.status = "running"
+            needs_resolve = job.resolve
             db.commit()
+        if needs_resolve and not self._resolve(job_id):
+            return
+        with Session() as db:
+            job = db.get(ImportJob, job_id)
+            if job.status == "cancelled":
+                return
             item_ids = [i.id for i in job.items if i.status in ("queued", "downloading")]
             provider = get_provider(job.provider)
 
@@ -122,7 +174,8 @@ class ImportWorker:
                 else:
                     job.status = "partial"
                 errors = [f"{i.name}: {i.error}" for i in job.items if i.status == "failed" and i.error]
-                job.error = "\n".join(errors)[:4000]
+                if errors:
+                    job.error = "\n".join(errors)[:4000]
             job.finished_at = utcnow()
             db.commit()
             log.info("import job finished", extra={"job_id": job_id, "status": job.status})

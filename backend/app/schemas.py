@@ -124,6 +124,11 @@ class SetIn(BaseModel):
         return v or None
 
 
+class CategoryIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    slug: str | None = Field(default=None, max_length=255)
+
+
 class SetUpdateIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     theme: str | None = Field(default=None, max_length=128)
@@ -135,6 +140,7 @@ class SetUpdateIn(BaseModel):
     description: str | None = Field(default=None, max_length=20000)
     keywords: str | None = Field(default=None, max_length=2000)
     instructions_url: str | None = Field(default=None, max_length=1024)
+    categories: list[CategoryIn] | None = Field(default=None, max_length=50)
 
 
 class CollectionIn(BaseModel):
@@ -190,6 +196,14 @@ class ImportIn(BaseModel):
     booklets: list[ImportBookletIn] = Field(default_factory=list, max_length=50)
     include_image: bool = True
     metadata: SetIn | None = None
+
+
+class BulkImportIn(BaseModel):
+    provider: str = "lego"
+    set_numbers: list[str] = Field(min_length=1, max_length=100)
+    locale: str = "en-us"
+    include_image: bool = True
+    include_additional: bool = True
 
 
 class BackupScheduleIn(BaseModel):

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_db
 from ..deps import get_current_user, require_permission
-from ..models import Build, CollectionEntry, LegoSet, Manual, ReadingProgress, RecentlyViewed, User, utcnow
+from ..models import Build, CollectionEntry, LegoSet, Manual, ReadingProgress, RecentlyViewed, SetCategory, User, utcnow
 from ..schemas import SetIn, SetUpdateIn
 from ..services.images import InvalidImageError, image_abs_path, store_set_image
 from ..services.manuals import delete_manual_file
@@ -39,7 +39,7 @@ def set_query(db: Session, user: User):
     return q, mc
 
 
-def apply_filters(q, mc, *, search, theme, subtheme, age_min, age_max, pieces_min, pieces_max, year_min, year_max, ownership, build_status, has_manuals):
+def apply_filters(q, mc, *, search, theme, subtheme, category=None, age_min, age_max, pieces_min, pieces_max, year_min, year_max, ownership, build_status, has_manuals):
     if search:
         for term in search.split():
             like = f"%{term.lstrip('#')}%"
@@ -51,12 +51,15 @@ def apply_filters(q, mc, *, search, theme, subtheme, age_min, age_max, pieces_mi
                     LegoSet.subtheme.ilike(like),
                     LegoSet.keywords.ilike(like),
                     LegoSet.description.ilike(like),
+                    LegoSet.id.in_(select(SetCategory.set_id).where(SetCategory.name.ilike(like))),
                 )
             )
     if theme:
         q = q.where(LegoSet.theme.in_(theme))
     if subtheme:
         q = q.where(LegoSet.subtheme.in_(subtheme))
+    if category:
+        q = q.where(LegoSet.id.in_(select(SetCategory.set_id).where(SetCategory.slug.in_(category))))
     if age_min is not None:
         q = q.where(LegoSet.age_min >= age_min)
     if age_max is not None:
@@ -115,6 +118,7 @@ def list_sets(
     q: str | None = Query(None, max_length=200),
     theme: list[str] = Query(default_factory=list),
     subtheme: list[str] = Query(default_factory=list),
+    category: list[str] = Query(default_factory=list),
     age_min: float | None = None,
     age_max: float | None = None,
     pieces_min: int | None = None,
@@ -133,7 +137,7 @@ def list_sets(
 ):
     base, mc = set_query(db, user)
     filtered = apply_filters(
-        base, mc, search=q, theme=theme, subtheme=subtheme, age_min=age_min, age_max=age_max,
+        base, mc, search=q, theme=theme, subtheme=subtheme, category=category, age_min=age_min, age_max=age_max,
         pieces_min=pieces_min, pieces_max=pieces_max, year_min=year_min, year_max=year_max,
         ownership=ownership, build_status=build_status, has_manuals=has_manuals,
     )
@@ -164,10 +168,31 @@ def facets(user: User = Depends(get_current_user), db: Session = Depends(get_db)
     ).one()
     return {
         "themes": list(tree.values()),
+        "categories": category_facets(db),
         "year_range": [stats[0], stats[1]],
         "pieces_range": [stats[2], stats[3]],
         "age_range": [stats[4], stats[5]],
     }
+
+
+def category_facets(db: Session) -> list[dict]:
+    rows = db.execute(
+        select(SetCategory.slug, func.min(SetCategory.name), func.count(SetCategory.set_id)).group_by(SetCategory.slug).order_by(func.min(SetCategory.name))
+    ).all()
+    return [{"slug": slug, "name": name, "count": cnt} for slug, name, cnt in rows]
+
+
+@router.get("/lego-categories")
+def lego_categories(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """LEGO shop categories with counts and a representative image."""
+    out = category_facets(db)
+    for c in out:
+        s = db.scalar(
+            select(LegoSet).join(SetCategory, SetCategory.set_id == LegoSet.id)
+            .where(SetCategory.slug == c["slug"], LegoSet.image_path.is_not(None)).order_by(LegoSet.created_at.desc()).limit(1)
+        )
+        c["image"] = f"/api/images/{s.image_path}" if s else None
+    return out
 
 
 @router.get("/categories")
@@ -237,7 +262,13 @@ def create_set(body: SetIn, user: User = Depends(require_permission("upload")), 
 @router.patch("/sets/{set_id}")
 def update_set(set_id: int, body: SetUpdateIn, user: User = Depends(require_permission("edit_catalog")), db: Session = Depends(get_db)):
     s = _get_set(db, set_id)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    data = body.model_dump(exclude_unset=True)
+    cats = data.pop("categories", None)
+    if cats is not None:
+        from ..services.catalog import apply_categories
+
+        apply_categories(db, s, cats, replace=True)
+    for k, v in data.items():
         if k in ("name",) and v is None:
             continue
         if isinstance(getattr(s, k), str) and v is None:

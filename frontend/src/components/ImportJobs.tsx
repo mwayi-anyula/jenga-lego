@@ -89,6 +89,12 @@ export default function ImportJobs({ limit = 20, emptyText }: { limit?: number; 
                 )}
               </div>
             </div>
+            {j.resolve && active && (
+              <p className="mt-3 flex items-center gap-2 text-sm text-neutral-500">
+                <Loader2 className="h-4 w-4 animate-spin text-brand-600" /> {t("disc.resolving")}
+              </p>
+            )}
+            {j.error && !manuals.some((i) => i.error) && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{j.error}</p>}
             <ul className="mt-3 space-y-2">
               {manuals.map((i) => (
                 <li key={i.id} className="text-sm">

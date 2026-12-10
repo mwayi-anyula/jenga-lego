@@ -82,6 +82,10 @@ The interface is available in German and English.
 4. Click **Import**, check the summary and confirm. You can also download the set artwork.
 5. Downloads run in the background. Progress, retries and errors show next to the search and under *Settings → Downloads*. Failed booklets can be retried, running imports cancelled.
 
+**Bulk import**: open *Bulk import* on the Discover page and paste a list of set numbers (up to 100, separated by commas, spaces or new lines), or tick several sets in the search results and choose *Import selected sets*. After you confirm, each set is looked up on LEGO.com, added to the catalog with its categories, and all its booklets download in the background (optionally without the "additional information" booklets). Only the sets you entered or ticked are imported.
+
+**LEGO categories**: when a set is looked up, Jenga Lego also reads the shop categories from the set's LEGO.com product page (for example *Autos*, *Kleine Sets*, *Fahrzeuge*). They appear on the set page, as a filter in the library and on the *Categories* page. Use *Get categories from LEGO.com* on a set page, or *Fetch categories from LEGO.com* on the Categories page for all sets that have none yet. Categories can also be edited by hand.
+
 If the booklet list can't be read for a set, you can still add a booklet by pasting its direct LEGO PDF link (for example `https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6607918.pdf`). Only `https://*.lego.com` links are accepted.
 
 Good to know:

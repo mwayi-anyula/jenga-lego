@@ -77,6 +77,8 @@ def set_detail(s: LegoSet, c: CollectionEntry | None, b: Build | None, progress:
         source=s.source,
         updated_at=s.updated_at.isoformat() if s.updated_at else None,
         manuals=[{**manual_dict(m), "progress": progress.get(m.id)} for m in s.manuals],
+        categories=[{"name": c.name, "slug": c.slug} for c in s.categories],
+        product_url=(s.extra or {}).get("product_url"),
         collection=collection_dict(c),
         build=build_dict(b),
     )
