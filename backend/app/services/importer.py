@@ -15,7 +15,7 @@ from ..models import ImportItem, ImportJob, LegoSet, Manual, utcnow
 from ..providers.base import ProviderError, get_provider
 from ..providers.http import BlockedUrlError, open_stream
 from ..storage import InvalidPdfError, remove_quietly
-from .catalog import queue_items, upsert_set
+from .catalog import apply_categories, queue_items, upsert_set
 from .provider_cache import cache_get, cache_put, set_key
 from .images import InvalidImageError, MAX_IMAGE_BYTES, store_set_image
 from .manuals import DuplicateManualError, ingest_pdf, new_tmp_path
@@ -179,6 +179,37 @@ class ImportWorker:
             job.finished_at = utcnow()
             db.commit()
             log.info("import job finished", extra={"job_id": job_id, "status": job.status})
+            set_id, locale, provider_name = job.set_id, job.locale, job.provider
+        self._add_categories(set_id, locale, provider_name)
+
+    def _add_categories(self, set_id: int | None, locale: str, provider_name: str) -> None:
+        """After the downloads: best-effort lookup of LEGO shop categories for sets that have none."""
+        from ..models import SetCategory
+
+        if not set_id:
+            return
+        provider = get_provider(provider_name)
+        if not hasattr(provider, "get_categories"):
+            return
+        with session_factory()() as db:
+            lego_set = db.get(LegoSet, set_id)
+            if lego_set is None or db.scalar(select(SetCategory.id).where(SetCategory.set_id == set_id).limit(1)):
+                return
+            number, known_url = lego_set.set_number, (lego_set.extra or {}).get("product_url")
+        try:
+            product_url, cats = provider.get_categories(number, locale, known_url)
+        except Exception as exc:  # noqa: BLE001 - categories are optional
+            log.info("could not read LEGO categories", extra={"set": number, "error": str(exc)})
+            return
+        with session_factory()() as db:
+            lego_set = db.get(LegoSet, set_id)
+            if lego_set is None:
+                return
+            if cats:
+                apply_categories(db, lego_set, cats)
+            if product_url:
+                lego_set.extra = {**(lego_set.extra or {}), "product_url": product_url}
+            db.commit()
 
     def _job_cancelled(self, db, job_id: int) -> bool:
         db.expire_all()

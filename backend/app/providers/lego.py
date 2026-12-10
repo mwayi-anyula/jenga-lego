@@ -337,24 +337,27 @@ class LegoProvider:
         info = parse_instructions_page(page, num, url)
         if not info.booklets and not info.name:
             return None
-        self._add_categories(info, page, self._locale(locale))
+        # The shop-page link is free to pick up here; categories are fetched separately
+        # (get_categories) so a slow shop page never delays discovering or importing.
+        info.product_url = find_product_url(page, num)
         return info
 
-    def _add_categories(self, info: SetInfo, bi_page: str, locale: str) -> None:
-        """Best effort: find the set's shop page and read its categories. Never fails the lookup."""
-        try:
-            product_url = find_product_url(bi_page, info.set_number)
-            if not product_url:
-                search = self._fetch(f"https://www.lego.com/{locale}/search?q={info.set_number}")
-                product_url = find_product_url(search, info.set_number) if search else None
-            if not product_url:
-                return
-            info.product_url = product_url
-            product = self._fetch(product_url)
-            if product:
-                info.categories = parse_product_categories(product)
-        except ProviderError as exc:
-            log.info("could not read LEGO categories", extra={"set": info.set_number, "error": str(exc)})
+    def get_categories(self, set_number: str, locale: str, product_url: str | None = None) -> tuple[str | None, list[dict]]:
+        """Read a set's shop categories from its LEGO.com product page. Raises ProviderError."""
+        num = normalize_set_number(set_number)
+        if not num:
+            return None, []
+        loc = self._locale(locale)
+        if not product_url:
+            page = self._fetch(instructions_url(num, loc))
+            product_url = find_product_url(page, num) if page else None
+        if not product_url:
+            search = self._fetch(f"https://www.lego.com/{loc}/search?q={num}")
+            product_url = find_product_url(search, num) if search else None
+        if not product_url:
+            return None, []
+        product = self._fetch(product_url)
+        return product_url, parse_product_categories(product) if product else []
 
     def search(self, query: str, locale: str) -> list[SetInfo]:
         query = (query or "").strip()

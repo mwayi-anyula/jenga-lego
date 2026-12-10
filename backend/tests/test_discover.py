@@ -190,7 +190,7 @@ def test_parse_product_categories():
 
 def test_import_adds_lego_categories_and_filters(admin, fake_lego):
     d = admin.get("/api/discover/sets/40468").json()
-    assert d["categories"] == CATS
+    assert d["product_url"].endswith("yellow-taxi-40468")
     job = admin.post("/api/discover/import", json={"set_number": "40468", "booklets": [d["booklets"][0]], "include_image": False}).json()
     job = wait_job(admin, job["id"])
     s = admin.get(f"/api/sets/{job['set_id']}").json()
@@ -230,6 +230,29 @@ def test_bulk_import_only_chosen_sets(admin, fake_lego):
     assert [i["status"] for i in j["items"]] == ["duplicate", "duplicate", "done"]
     assert admin.get("/api/sets").json()["total"] == 1
     assert admin.post("/api/discover/bulk-import", json={"set_numbers": ["taxi"]}).status_code == 400
+
+
+def test_category_problems_never_break_discover_or_import(admin, fake_lego, monkeypatch):
+    real_fetch = LegoProvider._fetch
+
+    def flaky(self, url):
+        if "/product/" in url or "/search" in url:
+            from app.providers.base import ProviderError
+            raise ProviderError("timed out")
+        return real_fetch(self, url)
+
+    monkeypatch.setattr(LegoProvider, "_fetch", flaky)
+    d = admin.get("/api/discover/sets/40468")
+    assert d.status_code == 200 and len(d.json()["booklets"]) == 3
+    job = admin.post("/api/discover/import", json={"set_number": "40468", "booklets": [d.json()["booklets"][0]], "include_image": False}).json()
+    job = wait_job(admin, job["id"])
+    assert job["status"] == "completed"
+    assert admin.get(f"/api/sets/{job['set_id']}").json()["categories"] == []
+
+
+def test_discover_details_do_not_fetch_shop_pages(admin, fake_lego):
+    admin.get("/api/discover/sets/40468")
+    assert not any("/product/" in u or "/search" in u for u in fake_lego["fetched"])
 
 
 def test_refresh_categories_for_existing_set(admin, fake_lego):

@@ -249,8 +249,6 @@ def retry_import(job_id: int, user: User = Depends(require_permission("import"))
 
 
 # ---- LEGO shop categories for sets already in the library ------------------------------
-def _lookup_categories(provider, lego_set_number: str, locale: str) -> SetInfo | None:
-    return provider.get_set(lego_set_number, locale)
 
 
 @router.post("/sets/{set_id}/categories")
@@ -267,16 +265,13 @@ async def refresh_set_categories(set_id: int, locale: str = "en-us", user: User 
         raise HTTPException(400, "invalid_set_number")
     p = _provider("lego")
     try:
-        info = await run_in_threadpool(_lookup_categories, p, num, locale)
+        product_url, cats = await run_in_threadpool(p.get_categories, num, locale, (s.extra or {}).get("product_url"))
     except ProviderError as exc:
         raise HTTPException(502, {"code": "provider_error", "detail": str(exc)}) from exc
-    if info is None:
-        raise HTTPException(404, "not_found_at_provider")
-    _cache_put(db, set_key(p.name, locale, num), info.to_dict())
-    apply_categories(db, s, info.categories)
-    if info.product_url:
-        s.extra = {**(s.extra or {}), "product_url": info.product_url}
-    return {"categories": [{"name": c.name, "slug": c.slug} for c in s.categories], "found": len(info.categories)}
+    apply_categories(db, s, cats)
+    if product_url:
+        s.extra = {**(s.extra or {}), "product_url": product_url}
+    return {"categories": [{"name": c.name, "slug": c.slug} for c in s.categories], "found": len(cats)}
 
 
 _cat_state = {"running": False, "done": 0, "total": 0, "updated": 0, "errors": 0, "last_error": ""}
@@ -291,21 +286,21 @@ def _refresh_all_categories(locale: str, only_missing: bool) -> None:
     p = providers.get_provider("lego")
     try:
         with session_factory()() as db:
-            q = select(LegoSet.id, LegoSet.set_number)
+            q = select(LegoSet.id, LegoSet.set_number, LegoSet.extra)
             if only_missing:
                 q = q.where(~LegoSet.id.in_(select(SetCategory.set_id)))
-            todo = [(i, n) for i, n in db.execute(q).all() if normalize_set_number(n)]
+            todo = [(i, n, (e or {}).get("product_url")) for i, n, e in db.execute(q).all() if normalize_set_number(n)]
         _cat_state["total"] = len(todo)
-        for set_id, number in todo:
+        for set_id, number, known_url in todo:
             try:
-                info = p.get_set(normalize_set_number(number), locale)
-                if info and info.categories:
+                product_url, cats = p.get_categories(number, locale, known_url)
+                if cats:
                     with session_factory()() as db:
                         s = db.get(LegoSet, set_id)
                         if s is not None:
-                            apply_categories(db, s, info.categories)
-                            if info.product_url:
-                                s.extra = {**(s.extra or {}), "product_url": info.product_url}
+                            apply_categories(db, s, cats)
+                            if product_url:
+                                s.extra = {**(s.extra or {}), "product_url": product_url}
                             db.commit()
                             _cat_state["updated"] += 1
             except ProviderError as exc:

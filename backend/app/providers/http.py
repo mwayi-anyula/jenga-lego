@@ -42,10 +42,10 @@ class BlockedUrlError(ValueError):
 
 
 @contextmanager
-def open_stream(url: str, allowed: Callable[[str], bool], accept: str = "*/*") -> Iterator[httpx.Response]:
+def open_stream(url: str, allowed: Callable[[str], bool], accept: str = "*/*", timeout: float | None = None) -> Iterator[httpx.Response]:
     """Open a streaming GET, following up to 5 redirects that must all stay on allowed hosts."""
     current = url
-    with _client() as client:
+    with _client(timeout) as client:
         for _ in range(6):
             if not allowed(current):
                 raise BlockedUrlError(f"URL not allowed for this provider: {current}")
@@ -65,7 +65,8 @@ def open_stream(url: str, allowed: Callable[[str], bool], accept: str = "*/*") -
         raise httpx.TooManyRedirects("Too many redirects", request=None)
 
 
-def get_text(url: str, allowed: Callable[[str], bool], timeout: float = 30) -> tuple[int, str]:
-    with open_stream(url, allowed, accept="text/html,application/xhtml+xml,application/json") as resp:
+def get_text(url: str, allowed: Callable[[str], bool], timeout: float = 25) -> tuple[int, str]:
+    """Fetch a web page. Uses a short timeout: pages should never block the UI for minutes."""
+    with open_stream(url, allowed, accept="text/html,application/xhtml+xml,application/json", timeout=timeout) as resp:
         resp.read()
         return resp.status_code, resp.text
