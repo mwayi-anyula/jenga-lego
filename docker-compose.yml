@@ -1,0 +1,13 @@
+services:
+  jenga-lego:
+    build: .
+    image: jenga-lego:latest
+    container_name: jenga-lego
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:${JENGA_PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ${JENGA_DATA_PATH:-./data}:/data
