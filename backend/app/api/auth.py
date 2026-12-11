@@ -3,7 +3,9 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -83,7 +85,7 @@ def profiles(db: Session = Depends(get_db)) -> list[dict]:
     password would not already open.
     """
     users = db.scalars(select(User).where(User.is_active.is_(True), User.password_hash == "").order_by(User.display_name, User.username))
-    return [{"username": u.username, "display_name": u.display_name or u.username, "ui_mode": u.ui_mode} for u in users]
+    return [{"username": u.username, "display_name": u.display_name or u.username, "ui_mode": u.ui_mode, "avatar": u.avatar} for u in users]
 
 
 @router.post("/setup", response_model=MeOut, status_code=201)
@@ -180,3 +182,53 @@ def change_password(body: PasswordChangeIn, request: Request, user: User = Depen
         if s.id != current:
             db.delete(s)
     return Response(status_code=204)
+
+
+# ---- profile pictures -----------------------------------------------------------------
+avatars = APIRouter(prefix="/api", tags=["auth"])
+
+
+async def save_avatar_upload(user: User, file: UploadFile) -> None:
+    from ..services.pictures import InvalidPictureError, store_avatar
+
+    data = await file.read(16 * 1024 * 1024)
+    try:
+        await run_in_threadpool(store_avatar, user, data)
+    except InvalidPictureError as exc:
+        raise HTTPException(400, {"code": "invalid_image", "detail": str(exc)}) from exc
+
+
+@router.post("/me/avatar", response_model=MeOut)
+async def upload_my_avatar(file: UploadFile = File(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    await save_avatar_upload(user, file)
+    db.flush()
+    return me_out(user)
+
+
+@router.delete("/me/avatar", response_model=MeOut)
+def delete_my_avatar(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..services.pictures import remove_avatar
+
+    remove_avatar(user)
+    db.flush()
+    return me_out(user)
+
+
+@avatars.get("/avatars/{user_id}")
+def get_avatar(user_id: int, request: Request, db: Session = Depends(get_db)):
+    """Signed-in users see every profile picture. Without a session only the pictures of
+    passwordless accounts are served, because those appear as tiles on the sign-in page."""
+    from ..services.pictures import avatar_path
+
+    u = db.get(User, user_id)
+    if u is None or not u.avatar_path:
+        raise HTTPException(404, "not_found")
+    try:
+        get_current_user(request, db)
+    except HTTPException:
+        if u.password_hash or not u.is_active:
+            raise HTTPException(404, "not_found") from None
+    p = avatar_path(u)
+    if p is None:
+        raise HTTPException(404, "not_found")
+    return FileResponse(p, headers={"Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff"})

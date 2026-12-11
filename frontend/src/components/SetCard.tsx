@@ -1,7 +1,53 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Heart, Check, Hammer, Blocks } from "lucide-react";
-import type { SetSummary } from "../lib/types";
+import type { Ownership, SetSummary } from "../lib/types";
 import { useI18n } from "../i18n";
+import { api } from "../lib/api";
+import { useToast } from "./Toast";
+import { errorMessage } from "../lib/errors";
+
+/** One-tap "I own this" checkbox (on cards and the set page). Unchecking makes it not owned. */
+export function OwnedCheckbox({ s, className = "" }: { s: Pick<SetSummary, "id" | "name" | "ownership">; className?: string }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [pending, setPending] = useState<Ownership | null>(null);
+  const owned = (pending ?? s.ownership) === "owned";
+  const toggle = async () => {
+    const next: Ownership = owned ? "not_owned" : "owned";
+    setPending(next);
+    try {
+      await api(`/sets/${s.id}/collection`, { method: "PUT", body: { ownership: next } });
+      await qc.invalidateQueries();
+    } catch (e) {
+      toast(errorMessage(e, t), "error");
+    } finally {
+      setPending(null);
+    }
+  };
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={owned}
+      aria-label={`${t("own.owned")}: ${s.name}`}
+      title={t("own.owned")}
+      onClick={toggle}
+      disabled={pending !== null}
+      className={`flex h-9 w-9 items-center justify-center rounded-xl border-2 shadow-sm transition ${owned ? "border-emerald-600 bg-emerald-600 text-white" : "border-neutral-300 bg-white/90 text-transparent hover:border-emerald-500 hover:text-emerald-500/50 dark:border-neutral-600 dark:bg-neutral-900/90"} ${className}`}
+    >
+      <Check className="h-5 w-5" strokeWidth={3} />
+    </button>
+  );
+}
+
+/** "LEGO® City" for LEGO sets, "Cobi · Tanks" for other brands. */
+export function brandLine(s: Pick<SetSummary, "brand" | "theme">): string {
+  if (s.brand && s.brand !== "LEGO") return [s.brand, s.theme].filter(Boolean).join(" · ");
+  return s.theme;
+}
 
 export function SetImage({ src, alt, className = "" }: { src: string | null; alt: string; className?: string }) {
   if (!src)
@@ -48,20 +94,21 @@ export function BuildBadge({ status }: { status: string }) {
   );
 }
 
-export function SetMeta({ s }: { s: Pick<SetSummary, "set_number" | "age_label" | "pieces" | "year"> }) {
+export function SetMeta({ s }: { s: Pick<SetSummary, "set_number" | "age_label" | "pieces" | "year" | "auto_number"> }) {
   const { t, f } = useI18n();
-  const parts = [s.age_label, `#${s.set_number}`, s.pieces != null ? t("common.pieces", { count: f.number(s.pieces) }) : null, s.year].filter(Boolean);
+  const parts = [s.age_label, s.auto_number ? null : `#${s.set_number}`, s.pieces != null ? t("common.pieces", { count: f.number(s.pieces) }) : null, s.year].filter(Boolean);
   return <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{parts.join(" · ")}</p>;
 }
 
 export function SetCard({ s, footer }: { s: SetSummary; footer?: React.ReactNode }) {
   return (
-    <div className="group card flex flex-col overflow-hidden transition-shadow hover:shadow-md">
+    <div className="group card relative flex flex-col overflow-hidden transition-shadow hover:shadow-md">
+      <OwnedCheckbox s={s} className="absolute right-2 top-2 z-10" />
       <Link to={`/sets/${s.id}`} className="flex flex-1 flex-col focus:outline-none">
         <div className="relative aspect-[4/3] bg-white p-3 dark:bg-neutral-800/50">
           <SetImage src={s.image} alt={s.name} className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]" />
           <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
-            <OwnershipBadge s={s} />
+            {s.ownership === "wishlist" && <OwnershipBadge s={s} />}
             <BuildBadge status={s.build_status} />
           </div>
           {s.manual_count > 0 && (
@@ -71,7 +118,7 @@ export function SetCard({ s, footer }: { s: SetSummary; footer?: React.ReactNode
           )}
         </div>
         <div className="flex flex-1 flex-col gap-0.5 p-3">
-          {s.theme && <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">{s.theme}</p>}
+          {brandLine(s) && <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400">{brandLine(s)}</p>}
           <h3 className="line-clamp-2 text-sm font-semibold leading-snug">{s.name}</h3>
           <SetMeta s={s} />
         </div>

@@ -8,6 +8,7 @@ import { useI18n } from "../i18n";
 import type { Me, SimpleBooklet } from "../lib/types";
 import { SetImage } from "../components/SetCard";
 import LanguageSwitch from "../components/LanguageSwitch";
+import Avatar from "../components/Avatar";
 import { ErrorState, Loading } from "../components/ui";
 import { errorMessage } from "../lib/errors";
 
@@ -39,11 +40,7 @@ export default function SimplePage() {
     <div className="min-h-screen bg-gradient-to-b from-amber-50 via-white to-sky-50 dark:from-neutral-950 dark:via-neutral-950 dark:to-neutral-900">
       <header className="sticky top-0 z-20 border-b border-black/5 bg-white/85 backdrop-blur dark:border-white/10 dark:bg-neutral-950/85">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-          <svg viewBox="0 0 64 64" className="h-10 w-10 shrink-0" aria-hidden>
-            <rect x="4" y="18" width="56" height="38" rx="8" fill="#d01012" />
-            <rect x="12" y="8" width="14" height="14" rx="4" fill="#d01012" />
-            <rect x="38" y="8" width="14" height="14" rx="4" fill="#d01012" />
-          </svg>
+          <Avatar src={me.avatar} name={me.display_name || me.username} className="h-12 w-12 text-xl" rounded="rounded-2xl" />
           <h1 className="min-w-0 flex-1 text-lg font-bold leading-tight sm:text-2xl">{t("simple.greeting", { name: me.display_name || me.username })}</h1>
           <SimpleMenu />
         </div>

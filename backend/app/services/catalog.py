@@ -80,3 +80,24 @@ def queue_items(db: Session, job: ImportJob, lego_set: LegoSet, booklets: list[d
         db.add(ImportItem(job_id=job.id, kind="image", url=lego_set.image_url, name="Set image"))
     db.flush()
     return added
+
+
+def normalize_brand(brand: str | None) -> str:
+    """Empty or any spelling of "lego" counts as LEGO; other brands keep the user's spelling."""
+    b = (brand or "").strip()
+    return "LEGO" if not b or b.lower() == "lego" else b[:64]
+
+
+def auto_set_number(db, brand: str, name: str) -> str:
+    """Item number for things without one (non-LEGO booklets, own creations)."""
+    from sqlalchemy import select as _select
+
+    from ..models import LegoSet as _LegoSet
+    from ..storage import slugify
+
+    base = f"{slugify(brand, 'item')[:10]}-{slugify(name, 'item')[:18]}".strip("-")[:29]
+    candidate, n = base, 2
+    while db.scalar(_select(_LegoSet.id).where(_LegoSet.set_number == candidate)) is not None:
+        candidate = f"{base}-{n}"[:32]
+        n += 1
+    return candidate

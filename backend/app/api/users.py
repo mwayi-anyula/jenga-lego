@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -111,6 +111,33 @@ def delete_user(user_id: int, admin: User = Depends(require_admin), db: Session 
         raise HTTPException(status.HTTP_409_CONFLICT, "cannot_delete_self")
     if user.role == "admin" and _active_admins(db, exclude=user.id) == 0:
         raise HTTPException(status.HTTP_409_CONFLICT, "last_admin")
+    from ..services.pictures import remove_avatar
+
+    remove_avatar(user)
     db.delete(user)
     log.info("user deleted", extra={"by": admin.username, "user": user.username})
     return Response(status_code=204)
+
+
+@router.post("/{user_id}/avatar", response_model=UserOut)
+async def upload_avatar(user_id: int, file: UploadFile = File(...), admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from .auth import save_avatar_upload
+
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "user_not_found")
+    await save_avatar_upload(user, file)
+    db.flush()
+    return user
+
+
+@router.delete("/{user_id}/avatar", response_model=UserOut)
+def delete_avatar(user_id: int, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from ..services.pictures import remove_avatar
+
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "user_not_found")
+    remove_avatar(user)
+    db.flush()
+    return user

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { UserPlus, Trash2, KeyRound, Power, TriangleAlert, Download, Upload, RotateCcw, ShieldCheck, DatabaseBackup, Loader2 } from "lucide-react";
+import { UserPlus, Trash2, KeyRound, Power, TriangleAlert, ImagePlus, X, Download, Upload, RotateCcw, ShieldCheck, DatabaseBackup, Loader2 } from "lucide-react";
 import { api, ApiError, uploadWithProgress } from "../lib/api";
 import { useI18n, type MessageKey } from "../i18n";
 import { useAuth, useMe } from "../lib/auth";
@@ -10,6 +10,46 @@ import { applyTheme } from "../lib/theme";
 import { ConfirmDialog, Field, Modal, PageHeader, ProgressBar, Segmented, Spinner } from "../components/ui";
 import { useToast } from "../components/Toast";
 import ImportJobs from "../components/ImportJobs";
+import Avatar from "../components/Avatar";
+
+/** Upload or remove a profile picture (own via /auth/me, others via /users/{id}). */
+function AvatarEditor({ user, base, onDone, size = "h-20 w-20 text-3xl" }: { user: User; base: string; onDone: (u: User) => void; size?: string }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const send = async (file: File | null) => {
+    setBusy(true);
+    try {
+      let res: User;
+      if (file) {
+        const form = new FormData();
+        form.append("file", file);
+        res = await api<User>(`${base}/avatar`, { form });
+      } else {
+        res = await api<User>(`${base}/avatar`, { method: "DELETE" });
+      }
+      onDone(res);
+    } catch (e) {
+      toast(errorMessage(e, t), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex items-center gap-3">
+      <button type="button" className="relative rounded-2xl focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => ref.current?.click()} disabled={busy} title={t("settings.avatarChange")} aria-label={t("settings.avatarChange")}>
+        <Avatar src={user.avatar} name={user.display_name || user.username} className={size} rounded="rounded-2xl" />
+        {busy && <span className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/40"><Loader2 className="h-5 w-5 animate-spin text-white" /></span>}
+      </button>
+      <div className="flex flex-col items-start gap-1">
+        <button type="button" className="btn-ghost min-h-9 px-2 text-sm" onClick={() => ref.current?.click()} disabled={busy}><ImagePlus className="h-4 w-4" /> {t("settings.avatarChange")}</button>
+        {user.avatar && <button type="button" className="btn-ghost min-h-9 px-2 text-sm text-red-600" onClick={() => send(null)} disabled={busy}><Trash2 className="h-4 w-4" /> {t("settings.avatarRemove")}</button>}
+      </div>
+      <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { if (e.target.files?.[0]) send(e.target.files[0]); e.target.value = ""; }} />
+    </div>
+  );
+}
 import { errorMessage } from "../lib/errors";
 
 export default function SettingsPage() {
@@ -78,6 +118,7 @@ function Profile() {
     <div className="space-y-6">
       <section className="card space-y-4 p-5">
         <h2 className="text-lg font-semibold">{t("settings.profile")}</h2>
+        <AvatarEditor user={me} base="/auth/me" onDone={(u) => qc.setQueryData(["me"], u)} />
         <div className="flex items-end gap-2">
           <div className="flex-1">
             <Field label={t("auth.displayName")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
@@ -159,6 +200,7 @@ function Users() {
   const [addOpen, setAddOpen] = useState(false);
   const [resetFor, setResetFor] = useState<User | null>(null);
   const [deleteFor, setDeleteFor] = useState<User | null>(null);
+  const [picFor, setPicFor] = useState<User | null>(null);
 
   const patchUser = async (u: User, body: Record<string, unknown>) => {
     try {
@@ -190,7 +232,11 @@ function Users() {
           {q.data?.map((u) => (
             <li key={u.id} className="card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
+                  <button type="button" className="shrink-0" onClick={() => setPicFor(u)} title={t("settings.avatarChange")} aria-label={t("settings.avatarChange")}>
+                    <Avatar src={u.avatar} name={u.display_name || u.username} className="h-11 w-11 text-lg" rounded="rounded-xl" />
+                  </button>
+                  <div className="min-w-0">
                   <p className="font-medium">
                     {u.display_name || u.username} <span className="font-mono text-xs text-neutral-500">@{u.username}</span>
                     {u.id === me.id && <span className="ml-1 text-xs text-neutral-500">({t("users.you")})</span>}
@@ -199,6 +245,7 @@ function Users() {
                     {u.is_active ? t("users.active") : <span className="text-red-600">{t("users.disabled")}</span>}
                     {!u.has_password && <> · <span className="text-amber-600 dark:text-amber-400">{t("users.noPassword")}</span></>} · {t("users.lastLogin")}: {u.last_login_at ? f.dateTime(u.last_login_at + "Z") : t("users.never")}
                   </p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
                   <select className="input min-h-10 w-auto" value={u.role} onChange={(e) => patchUser(u, { role: e.target.value })} aria-label={t("users.role")} disabled={u.id === me.id}>
@@ -237,6 +284,11 @@ function Users() {
       )}
       <AddUserModal open={addOpen} onClose={() => setAddOpen(false)} />
       <ResetPasswordModal user={resetFor} onClose={() => setResetFor(null)} />
+      <Modal open={!!picFor} onClose={() => setPicFor(null)} title={`${t("settings.avatar")}: ${picFor?.display_name || picFor?.username || ""}`} footer={<button className="btn-secondary" onClick={() => setPicFor(null)}><X className="h-4 w-4" /> {t("common.close")}</button>}>
+        {picFor && (
+          <AvatarEditor user={picFor} base={`/users/${picFor.id}`} onDone={(u) => { setPicFor(u); qc.invalidateQueries({ queryKey: ["users"] }); if (u.id === me.id) qc.invalidateQueries({ queryKey: ["me"] }); }} />
+        )}
+      </Modal>
       <ConfirmDialog open={!!deleteFor} onClose={() => setDeleteFor(null)} title={t("common.delete")} text={t("users.deleteConfirm", { name: deleteFor?.username ?? "" })} danger confirmLabel={t("common.delete")} onConfirm={del} />
     </div>
   );

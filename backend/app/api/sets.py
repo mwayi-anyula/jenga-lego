@@ -39,7 +39,7 @@ def set_query(db: Session, user: User):
     return q, mc
 
 
-def apply_filters(q, mc, *, search, theme, subtheme, category=None, age_min, age_max, pieces_min, pieces_max, year_min, year_max, ownership, build_status, has_manuals):
+def apply_filters(q, mc, *, search, theme, subtheme, category=None, brand=None, age_min, age_max, pieces_min, pieces_max, year_min, year_max, ownership, build_status, has_manuals):
     if search:
         for term in search.split():
             like = f"%{term.lstrip('#')}%"
@@ -49,6 +49,7 @@ def apply_filters(q, mc, *, search, theme, subtheme, category=None, age_min, age
                     LegoSet.set_number.ilike(like),
                     LegoSet.theme.ilike(like),
                     LegoSet.subtheme.ilike(like),
+                    LegoSet.brand.ilike(like),
                     LegoSet.keywords.ilike(like),
                     LegoSet.description.ilike(like),
                     LegoSet.id.in_(select(SetCategory.set_id).where(SetCategory.name.ilike(like))),
@@ -58,6 +59,8 @@ def apply_filters(q, mc, *, search, theme, subtheme, category=None, age_min, age
         q = q.where(LegoSet.theme.in_(theme))
     if subtheme:
         q = q.where(LegoSet.subtheme.in_(subtheme))
+    if brand:
+        q = q.where(LegoSet.brand.in_(brand))
     if category:
         q = q.where(LegoSet.id.in_(select(SetCategory.set_id).where(SetCategory.slug.in_(category))))
     if age_min is not None:
@@ -119,6 +122,7 @@ def list_sets(
     theme: list[str] = Query(default_factory=list),
     subtheme: list[str] = Query(default_factory=list),
     category: list[str] = Query(default_factory=list),
+    brand: list[str] = Query(default_factory=list),
     age_min: float | None = None,
     age_max: float | None = None,
     pieces_min: int | None = None,
@@ -137,7 +141,7 @@ def list_sets(
 ):
     base, mc = set_query(db, user)
     filtered = apply_filters(
-        base, mc, search=q, theme=theme, subtheme=subtheme, category=category, age_min=age_min, age_max=age_max,
+        base, mc, search=q, theme=theme, subtheme=subtheme, category=category, brand=brand, age_min=age_min, age_max=age_max,
         pieces_min=pieces_min, pieces_max=pieces_max, year_min=year_min, year_max=year_max,
         ownership=ownership, build_status=build_status, has_manuals=has_manuals,
     )
@@ -169,6 +173,7 @@ def facets(user: User = Depends(get_current_user), db: Session = Depends(get_db)
     return {
         "themes": list(tree.values()),
         "categories": category_facets(db),
+        "brands": [{"name": b, "count": c} for b, c in db.execute(select(LegoSet.brand, func.count(LegoSet.id)).group_by(LegoSet.brand).order_by(LegoSet.brand))],
         "year_range": [stats[0], stats[1]],
         "pieces_range": [stats[2], stats[3]],
         "age_range": [stats[4], stats[5]],
@@ -250,9 +255,15 @@ def mark_viewed(set_id: int, user: User = Depends(get_current_user), db: Session
 
 @router.post("/sets", status_code=201)
 def create_set(body: SetIn, user: User = Depends(require_permission("upload")), db: Session = Depends(get_db)):
+    from ..services.catalog import auto_set_number, normalize_brand
+
+    body.brand = normalize_brand(body.brand)
+    auto = not body.set_number
+    if auto:
+        body.set_number = auto_set_number(db, body.brand, body.name)
     if db.scalar(select(LegoSet).where(LegoSet.set_number == body.set_number)):
         raise HTTPException(status.HTTP_409_CONFLICT, "set_exists")
-    s = LegoSet(**body.model_dump(), source="manual")
+    s = LegoSet(**body.model_dump(), source="manual", extra={"auto_number": True} if auto else {})
     db.add(s)
     db.flush()
     log.info("set created", extra={"set": s.set_number, "by": user.username})
@@ -268,6 +279,10 @@ def update_set(set_id: int, body: SetUpdateIn, user: User = Depends(require_perm
         from ..services.catalog import apply_categories
 
         apply_categories(db, s, cats, replace=True)
+    if "brand" in data:
+        from ..services.catalog import normalize_brand
+
+        data["brand"] = normalize_brand(data["brand"])
     for k, v in data.items():
         if k in ("name",) and v is None:
             continue
@@ -282,8 +297,11 @@ def update_set(set_id: int, body: SetUpdateIn, user: User = Depends(require_perm
 @router.delete("/sets/{set_id}", status_code=204)
 def delete_set(set_id: int, user: User = Depends(require_permission("edit_catalog")), db: Session = Depends(get_db)):
     s = _get_set(db, set_id)
+    from ..services.pictures import remove_manual_pictures
+
     for m in list(s.manuals):
         delete_manual_file(m)
+        remove_manual_pictures(m)
     img = image_abs_path(s)
     db.delete(s)
     db.flush()
@@ -302,6 +320,19 @@ async def upload_image(set_id: int, file: UploadFile = File(...), user: User = D
     s.updated_at = utcnow()
     db.flush()
     return detail_for(db, s, user)
+
+
+@router.get("/sets/{set_id}/cover")
+def set_cover(set_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Picture for sets without their own image: the first booklet's cover."""
+    from ..services.pictures import manual_cover_path
+
+    s = _get_set(db, set_id)
+    for m in s.manuals:
+        p = manual_cover_path(m)
+        if p is not None:
+            return FileResponse(p, headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"})
+    raise HTTPException(404, "no_cover")
 
 
 @router.get("/images/{path:path}")

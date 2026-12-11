@@ -4,6 +4,7 @@ import {
   LayoutDashboard, Library, Package, Hammer, Trophy, Heart, Compass, Shapes, History, Settings, Upload, MoreHorizontal, LogOut, X,
 } from "lucide-react";
 import { useI18n, type MessageKey } from "../i18n";
+import Avatar from "./Avatar";
 import { useAuth } from "../lib/auth";
 
 interface NavItem {
@@ -81,9 +82,7 @@ export default function Layout() {
         </nav>
         <div className="mt-4 border-t border-neutral-200 pt-4 dark:border-neutral-800">
           <div className="flex items-center gap-3 px-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700 dark:bg-brand-900/50 dark:text-brand-300">
-              {(me?.display_name || me?.username || "?").slice(0, 1).toUpperCase()}
-            </div>
+            <Avatar src={me?.avatar} name={me?.display_name || me?.username || "?"} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{me?.display_name || me?.username}</p>
               <p className="truncate text-xs text-neutral-500">{t(`users.role.${me?.role ?? "standard"}` as MessageKey)}</p>

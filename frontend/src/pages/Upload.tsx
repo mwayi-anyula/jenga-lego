@@ -30,7 +30,8 @@ export default function UploadPage() {
   const [params] = useSearchParams();
   const [mode, setMode] = useState<"existing" | "new">(params.get("set") ? "existing" : "existing");
   const [setId, setSetId] = useState<number | null>(params.get("set") ? Number(params.get("set")) : null);
-  const [newSet, setNewSet] = useState({ number: "", name: "", theme: "", year: "", pieces: "", age: "" });
+  const [newSet, setNewSet] = useState({ brand: "LEGO", number: "", name: "", theme: "", year: "", pieces: "", age: "" });
+  const isLego = !newSet.brand.trim() || newSet.brand.trim().toLowerCase() === "lego";
   const [items, setItems] = useState<Item[]>([]);
   const [dragging, setDragging] = useState(false);
   const [running, setRunning] = useState(false);
@@ -60,7 +61,7 @@ export default function UploadPage() {
   const start = async () => {
     setFormError("");
     if (mode === "existing" && !setId) return setFormError(t("up.needSet"));
-    if (mode === "new" && (!newSet.number.trim() || !newSet.name.trim())) return setFormError(t("up.needSet"));
+    if (mode === "new" && ((isLego && !newSet.number.trim()) || !newSet.name.trim())) return setFormError(t("up.needSet"));
     setRunning(true);
     cancelled.current = false;
     let targetId = mode === "existing" ? setId : null;
@@ -75,6 +76,7 @@ export default function UploadPage() {
       form.append("description", item.description);
       if (targetId) form.append("set_id", String(targetId));
       else {
+        form.append("new_set_brand", newSet.brand.trim() || "LEGO");
         form.append("new_set_number", newSet.number.trim());
         form.append("new_set_name", newSet.name.trim());
         form.append("new_set_theme", newSet.theme.trim());
@@ -128,7 +130,10 @@ export default function UploadPage() {
             <SetPicker value={setId} onChange={setSetId} />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={t("common.number")}><input className="input" value={newSet.number} onChange={(e) => setNewSet({ ...newSet, number: e.target.value })} placeholder="40650" pattern="[A-Za-z0-9._\-]+" /></Field>
+              <div className="sm:col-span-2">
+                <Field label={t("set.brand")} hint={t("set.brandHint")}><input className="input" value={newSet.brand} onChange={(e) => setNewSet({ ...newSet, brand: e.target.value })} /></Field>
+              </div>
+              <Field label={isLego ? t("common.number") : `${t("common.number")} (${t("common.optional")})`}><input className="input" value={newSet.number} onChange={(e) => setNewSet({ ...newSet, number: e.target.value })} placeholder="40650" pattern="[A-Za-z0-9._\-]+" /></Field>
               <Field label={t("common.name")}><input className="input" value={newSet.name} onChange={(e) => setNewSet({ ...newSet, name: e.target.value })} /></Field>
               <Field label={t("common.theme")}><input className="input" value={newSet.theme} onChange={(e) => setNewSet({ ...newSet, theme: e.target.value })} /></Field>
               <Field label={t("common.year")}><input className="input" type="number" min={1932} max={2100} value={newSet.year} onChange={(e) => setNewSet({ ...newSet, year: e.target.value })} /></Field>

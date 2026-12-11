@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import type { LoginProfile, Me } from "../lib/types";
 import LanguageSwitch from "../components/LanguageSwitch";
 import { Spinner } from "../components/ui";
+import Avatar from "../components/Avatar";
 
 export function AuthShell({ children, title, subtitle, wide = false }: { children: React.ReactNode; title: string; subtitle?: string; wide?: boolean }) {
   return (
@@ -29,8 +30,6 @@ export function AuthShell({ children, title, subtitle, wide = false }: { childre
     </div>
   );
 }
-
-const AVATAR = ["bg-[#d01012]", "bg-[#0055bf]", "bg-[#237841]", "bg-[#f2a900]", "bg-[#7a3ea1]", "bg-[#e3632b]"];
 
 export default function LoginPage() {
   const { t } = useI18n();
@@ -69,7 +68,7 @@ export default function LoginPage() {
         <div className="mb-6">
           <p className="mb-3 text-center text-lg font-bold">{t("auth.whoIsBuilding")}</p>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {tiles.map((p, i) => (
+            {tiles.map((p) => (
               <li key={p.username}>
                 <button
                   type="button"
@@ -77,9 +76,7 @@ export default function LoginPage() {
                   onClick={() => signIn(p.username, "")}
                   className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-neutral-200 bg-white p-4 font-semibold transition hover:border-brand-500 hover:shadow-md active:scale-95 dark:border-neutral-800 dark:bg-neutral-900"
                 >
-                  <span className={`flex h-14 w-14 items-center justify-center rounded-2xl text-2xl font-extrabold text-white ${AVATAR[i % AVATAR.length]}`} aria-hidden>
-                    {(p.display_name || p.username).charAt(0).toUpperCase()}
-                  </span>
+                  <Avatar src={p.avatar} name={p.display_name || p.username} className="h-16 w-16 text-2xl" rounded="rounded-2xl" />
                   <span className="w-full truncate text-center">{p.display_name || p.username}</span>
                 </button>
               </li>

@@ -54,6 +54,7 @@ class UserOut(ORM):
     theme: str
     ui_mode: str
     has_password: bool
+    avatar: str | None
     must_change_password: bool
     created_at: datetime
     last_login_at: datetime | None
@@ -119,8 +120,10 @@ class ManualOut(ORM):
 
 
 class SetIn(BaseModel):
-    set_number: str = Field(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9._-]+$")
+    # Optional for non-LEGO items: an item number is generated from brand and name when empty.
+    set_number: str = Field(default="", max_length=32, pattern=r"^[A-Za-z0-9._-]*$")
     name: str = Field(min_length=1, max_length=255)
+    brand: str = Field(default="LEGO", max_length=64)
     theme: str = Field(default="", max_length=128)
     subtheme: str = Field(default="", max_length=128)
     year: int | None = Field(default=None, ge=1932, le=2100)
@@ -147,6 +150,7 @@ class CategoryIn(BaseModel):
 
 class SetUpdateIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
+    brand: str | None = Field(default=None, max_length=64)
     theme: str | None = Field(default=None, max_length=128)
     subtheme: str | None = Field(default=None, max_length=128)
     year: int | None = Field(default=None, ge=1932, le=2100)

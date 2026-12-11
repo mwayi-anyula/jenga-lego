@@ -411,6 +411,17 @@ const en = {
   "simple.search": "Find a set",
   "simple.fullView": "Full view",
   "simple.menu": "Menu",
+  "set.brand": "Brand",
+  "set.brandHint": "LEGO for official sets. Anything else (another brand, your own creation) makes it a non-LEGO item; the item number is then optional.",
+  "set.iOwnThis": "I own this",
+  "set.resetProgress": "Reset progress",
+  "set.resetConfirm": "Start \"{name}\" over? This clears your reading positions in all booklets, the build status and build sessions. Ownership and notes stay. Other users are not affected.",
+  "set.progressReset": "Progress reset",
+  "set.bookletImage": "Change booklet picture",
+  "set.bookletImageRemove": "Use first PDF page",
+  "settings.avatar": "Profile picture",
+  "settings.avatarChange": "Change picture",
+  "settings.avatarRemove": "Remove picture",
 } as const;
 
 export type MessageKey = keyof typeof en;

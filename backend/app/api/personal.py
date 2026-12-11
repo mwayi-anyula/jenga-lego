@@ -22,7 +22,7 @@ from ..models import (
     utcnow,
 )
 from ..schemas import BuildIn, CollectionIn, SessionNotesIn
-from .serializers import build_dict, collection_dict, image_src, set_summary
+from .serializers import build_dict, collection_dict, image_src, manual_cover_url, set_summary
 from .sets import manual_count_subq
 
 router = APIRouter(prefix="/api", tags=["personal"])
@@ -394,6 +394,20 @@ def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_
     }
 
 
+@router.delete("/sets/{set_id}/progress", status_code=204)
+def reset_progress(set_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Start a set over for the current user: reading positions of all its booklets, build
+    status and build sessions. Ownership, wishlist and notes are kept."""
+    _set(db, set_id)
+    manual_ids = select(Manual.id).where(Manual.set_id == set_id)
+    db.query(ReadingProgress).filter(ReadingProgress.user_id == user.id, ReadingProgress.manual_id.in_(manual_ids)).delete(synchronize_session=False)
+    db.query(BuildSession).filter(BuildSession.user_id == user.id, BuildSession.set_id == set_id).delete(synchronize_session=False)
+    b = db.scalar(select(Build).where(Build.user_id == user.id, Build.set_id == set_id))
+    if b is not None:
+        b.status, b.started_on, b.completed_on = "not_started", None, None
+    db.flush()
+
+
 # ---- simple (child-friendly) mode -----------------------------------------------------
 @router.get("/simple/booklets")
 def simple_booklets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -436,12 +450,19 @@ def simple_booklets(user: User = Depends(get_current_user), db: Session = Depend
     out = []
     for m, s in sorted(rows, key=key):
         p = progress.get(m.id)
+        # Several booklets: each gets its own picture (custom, else its first page) so they are
+        # easy to tell apart. A single booklet uses its custom picture, else the set picture.
+        if m.image_path or counts[s.id] > 1 or not s.image_path:
+            image = manual_cover_url(m)
+        else:
+            image = image_src(s)
         out.append({
             "manual_id": m.id,
             "set_id": s.id,
             "set_number": s.set_number,
             "set_name": s.name,
-            "image": image_src(s),
+            "image": image,
+            "brand": s.brand,
             "booklet_number": m.booklet_number,
             "booklet_count": counts[s.id],
             "page": p.page if p else None,

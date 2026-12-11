@@ -15,6 +15,7 @@ export interface SimpleBooklet {
   set_id: number;
   set_number: string;
   set_name: string;
+  brand: string;
   image: string | null;
   booklet_number: number;
   booklet_count: number;
@@ -27,6 +28,7 @@ export interface LoginProfile {
   username: string;
   display_name: string;
   ui_mode: UiMode;
+  avatar: string | null;
 }
 
 export interface User {
@@ -42,6 +44,7 @@ export interface User {
   theme: ThemePref;
   ui_mode: UiMode;
   has_password: boolean;
+  avatar: string | null;
   must_change_password: boolean;
   created_at: string;
   last_login_at: string | null;
@@ -55,6 +58,8 @@ export interface SetSummary {
   id: number;
   set_number: string;
   name: string;
+  brand: string;
+  auto_number?: boolean;
   theme: string;
   subtheme: string;
   year: number | null;
@@ -89,6 +94,8 @@ export interface Manual {
   source_url: string | null;
   original_filename: string;
   created_at: string;
+  cover: string;
+  has_custom_cover: boolean;
   progress?: Progress | null;
 }
 
@@ -157,6 +164,7 @@ export interface ThemeFacet {
 export interface Facets {
   themes: ThemeFacet[];
   categories: CategoryFacet[];
+  brands: { name: string; count: number }[];
   year_range: [number | null, number | null];
   pieces_range: [number | null, number | null];
   age_range: [number | null, number | null];

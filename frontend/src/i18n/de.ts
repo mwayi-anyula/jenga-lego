@@ -413,6 +413,17 @@ const de: Record<MessageKey, string> = {
   "simple.search": "Set suchen",
   "simple.fullView": "Volle Ansicht",
   "simple.menu": "Menü",
+  "set.brand": "Marke",
+  "set.brandHint": "LEGO für offizielle Sets. Alles andere (andere Marke, eigene Kreation) macht es zu einem Nicht-LEGO-Artikel; die Nummer ist dann optional.",
+  "set.iOwnThis": "Habe ich",
+  "set.resetProgress": "Fortschritt zurücksetzen",
+  "set.resetConfirm": "„{name}“ neu beginnen? Das löscht deine Leseposition in allen Heften, den Baustatus und die Bauzeiten. Besitz und Notizen bleiben. Andere Benutzer sind nicht betroffen.",
+  "set.progressReset": "Fortschritt zurückgesetzt",
+  "set.bookletImage": "Heftbild ändern",
+  "set.bookletImageRemove": "Erste PDF-Seite verwenden",
+  "settings.avatar": "Profilbild",
+  "settings.avatarChange": "Bild ändern",
+  "settings.avatarRemove": "Bild entfernen",
 };
 
 export default de;

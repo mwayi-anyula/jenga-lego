@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
@@ -23,6 +23,7 @@ from ..services.manuals import (
     replace_pdf,
     save_stream_to_tmp,
 )
+from ..services.pictures import InvalidPictureError, manual_cover_path, remove_manual_image, remove_manual_pictures, store_manual_image
 from ..storage import InvalidPdfError, slugify
 from .serializers import manual_dict
 
@@ -55,6 +56,7 @@ async def upload_manual(
     new_set_year: int | None = Form(None),
     new_set_pieces: int | None = Form(None),
     new_set_age: str = Form(""),
+    new_set_brand: str = Form("LEGO"),
     name: str = Form(""),
     booklet_number: int | None = Form(None),
     language: str = Form(""),
@@ -80,10 +82,17 @@ async def upload_manual(
         if lego_set is None:
             from ..providers.lego import parse_age
 
+            from ..services.catalog import auto_set_number, normalize_brand
+
             age_label, age_min = parse_age(new_set_age) if new_set_age else ("", None)
+            brand = normalize_brand(new_set_brand)
+            auto = False
+            if not number and (new_set_name or "").strip():
+                number, auto = auto_set_number(db, brand, new_set_name.strip()), True
             try:
                 data = SetIn(
                     set_number=number or "",
+                    brand=brand,
                     name=(new_set_name or number or "").strip(),
                     theme=new_set_theme.strip(),
                     year=new_set_year,
@@ -94,7 +103,7 @@ async def upload_manual(
             except ValidationError as exc:
                 tmp.unlink(missing_ok=True)
                 raise HTTPException(422, {"code": "invalid_set", "detail": exc.errors(include_url=False, include_context=False)}) from exc
-            lego_set = LegoSet(**data.model_dump(), source="upload")
+            lego_set = LegoSet(**data.model_dump(), source="upload", extra={"auto_number": True} if auto else {})
             db.add(lego_set)
             db.flush()
     try:
@@ -157,6 +166,7 @@ async def replace_manual(manual_id: int, file: UploadFile, user: User = Depends(
 def delete_manual(manual_id: int, user: User = Depends(require_permission("edit_catalog")), db: Session = Depends(get_db)):
     m = _get_manual(db, manual_id)
     delete_manual_file(m)
+    remove_manual_pictures(m)
     db.delete(m)
     log.info("manual deleted", extra={"manual_id": manual_id, "by": user.username})
 
@@ -192,6 +202,36 @@ def manual_file(manual_id: int, download: bool = False, user: User = Depends(get
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get("/manuals/{manual_id}/cover")
+def manual_cover(manual_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Custom booklet image, else the PDF's first page (rendered once and cached)."""
+    m = _get_manual(db, manual_id)
+    path = manual_cover_path(m)
+    if path is None:
+        raise HTTPException(404, "no_cover")
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/manuals/{manual_id}/image")
+async def upload_manual_image(manual_id: int, file: UploadFile = File(...), user: User = Depends(require_permission("upload")), db: Session = Depends(get_db)):
+    m = _get_manual(db, manual_id)
+    data = await file.read(16 * 1024 * 1024)
+    try:
+        await run_in_threadpool(store_manual_image, m, data)
+    except InvalidPictureError as exc:
+        raise HTTPException(400, {"code": "invalid_image", "detail": str(exc)}) from exc
+    db.flush()
+    return manual_dict(m)
+
+
+@router.delete("/manuals/{manual_id}/image")
+def delete_manual_image(manual_id: int, user: User = Depends(require_permission("upload")), db: Session = Depends(get_db)):
+    m = _get_manual(db, manual_id)
+    remove_manual_image(m)
+    db.flush()
+    return manual_dict(m)
 
 
 @router.get("/manuals/{manual_id}/progress")

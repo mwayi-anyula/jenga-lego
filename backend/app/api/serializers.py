@@ -48,13 +48,16 @@ def set_summary(s: LegoSet, c: CollectionEntry | None = None, b: Build | None = 
         "id": s.id,
         "set_number": s.set_number,
         "name": s.name,
+        "brand": s.brand,
         "theme": s.theme,
         "subtheme": s.subtheme,
         "year": s.year,
         "pieces": s.pieces,
         "age_label": s.age_label,
         "age_min": s.age_min,
-        "image": image_src(s),
+        # No set picture: fall back to the first booklet's cover (custom or first PDF page).
+        "image": image_src(s) or (f"/api/sets/{s.id}/cover?v={int(s.updated_at.timestamp()) if s.updated_at else 0}" if manual_count else None),
+        "auto_number": bool((s.extra or {}).get("auto_number")),
         "manual_count": manual_count,
         "ownership": c.ownership if c else "not_owned",
         "build_status": b.status if b else "not_started",
@@ -63,8 +66,17 @@ def set_summary(s: LegoSet, c: CollectionEntry | None = None, b: Build | None = 
     }
 
 
+def manual_cover_url(m: Manual) -> str:
+    """Booklet cover: custom image or the PDF's first page (resolved by the endpoint)."""
+    v = (m.image_path or "").rsplit("-", 1)[-1].split(".")[0] or m.sha256[:8]
+    return f"/api/manuals/{m.id}/cover?v={v}"
+
+
 def manual_dict(m: Manual) -> dict:
-    return ManualOut.model_validate(m).model_dump(mode="json")
+    d = ManualOut.model_validate(m).model_dump(mode="json")
+    d["cover"] = manual_cover_url(m)
+    d["has_custom_cover"] = bool(m.image_path)
+    return d
 
 
 def set_detail(s: LegoSet, c: CollectionEntry | None, b: Build | None, progress: dict[int, dict]) -> dict:

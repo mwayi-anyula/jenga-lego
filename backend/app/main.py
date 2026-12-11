@@ -106,7 +106,7 @@ def create_app(start_background: bool = True) -> FastAPI:
 
     from .api import auth, backups, discover, manuals, personal, sets, users
 
-    for r in (auth.router, users.router, sets.router, manuals.router, personal.router, discover.router, backups.router):
+    for r in (auth.router, auth.avatars, users.router, sets.router, manuals.router, personal.router, discover.router, backups.router):
         app.include_router(r)
 
     static_dir = get_settings().static_dir

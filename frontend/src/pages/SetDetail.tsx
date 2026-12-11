@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, BookOpen, Download, ExternalLink, Pencil, Trash2, Upload, Compass, Play, Pause, Square, Timer, ImagePlus, RefreshCw, MoreVertical, Check, Tag,
+  ArrowLeft, BookOpen, Download, ExternalLink, Pencil, Trash2, Upload, Compass, Play, Pause, Square, Timer, ImagePlus, RefreshCw, MoreVertical, Check, Tag, RotateCcw, ImageOff,
 } from "lucide-react";
 import { api, uploadWithProgress } from "../lib/api";
 import { useI18n, type MessageKey } from "../i18n";
@@ -10,7 +10,7 @@ import { useMe } from "../lib/auth";
 import type { Build, BuildStatus, Collection, Manual, Ownership, SessionsInfo, SetDetail } from "../lib/types";
 import { BUILD_STATUSES } from "../lib/types";
 import { ConfirmDialog, ErrorState, Field, Loading, Modal, ProgressBar, Segmented, Spinner } from "../components/ui";
-import { BuildBadge, OwnershipBadge, SetImage } from "../components/SetCard";
+import { BuildBadge, OwnedCheckbox, OwnershipBadge, SetImage, brandLine } from "../components/SetCard";
 import { useToast } from "../components/Toast";
 import { errorMessage } from "../lib/errors";
 
@@ -49,6 +49,17 @@ function SetView({ s }: { s: SetDetail }) {
   const invalidate = useInvalidateSet(s.id);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const hasProgress = s.build_status !== "not_started" || s.manuals.some((m) => m.progress);
+  const reset = useMutation({
+    mutationFn: () => api(`/sets/${s.id}/progress`, { method: "DELETE" }),
+    onSuccess: () => {
+      invalidate();
+      setResetOpen(false);
+      toast(t("set.progressReset"));
+    },
+    onError: (e) => toast(errorMessage(e, t), "error"),
+  });
   const imageInput = useRef<HTMLInputElement>(null);
 
   const resumeManual = [...s.manuals].filter((m) => m.progress).sort((a, b) => (b.progress!.updated_at ?? "").localeCompare(a.progress!.updated_at ?? ""))[0];
@@ -75,7 +86,7 @@ function SetView({ s }: { s: SetDetail }) {
   };
 
   const meta: [string, string][] = [
-    [t("common.number"), `#${s.set_number}`],
+    ...(s.auto_number ? [] : [[t("common.number"), `#${s.set_number}`] as [string, string]]),
     [t("common.theme"), [s.theme, s.subtheme].filter(Boolean).join(" › ") || "—"],
     [t("common.year"), s.year ? String(s.year) : "—"],
     [t("lib.sort.pieces"), s.pieces != null ? f.number(s.pieces) : "—"],
@@ -104,10 +115,18 @@ function SetView({ s }: { s: SetDetail }) {
         </div>
 
         <div className="min-w-0">
-          {s.theme && <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">LEGO® {s.theme.replace(/^LEGO®?\s*/i, "")}</p>}
+          {s.brand !== "LEGO" ? (
+            <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">{brandLine(s)}</p>
+          ) : (
+            s.theme && <p className="text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">LEGO® {s.theme.replace(/^LEGO®?\s*/i, "")}</p>
+          )}
           <h1 className="mt-1 text-2xl font-bold tracking-tight md:text-4xl">{s.name}</h1>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <OwnershipBadge s={s} />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <OwnedCheckbox s={s} />
+              {t("set.iOwnThis")}
+            </label>
+            {s.ownership === "wishlist" && <OwnershipBadge s={s} />}
             <BuildBadge status={s.build_status} />
           </div>
           <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
@@ -125,6 +144,11 @@ function SetView({ s }: { s: SetDetail }) {
               <Link to={`/read/${primary.id}${primary.progress ? `?page=${primary.progress.page}` : ""}`} className="btn-primary">
                 <BookOpen className="h-4 w-4" /> {primary.progress ? t("set.continue") : t("set.startReading")}
               </Link>
+            )}
+            {hasProgress && (
+              <button className="btn-secondary" onClick={() => setResetOpen(true)}>
+                <RotateCcw className="h-4 w-4" /> {t("set.resetProgress")}
+              </button>
             )}
             {s.instructions_url && (
               <a href={s.instructions_url} target="_blank" rel="noopener noreferrer" className="btn-secondary">
@@ -155,6 +179,7 @@ function SetView({ s }: { s: SetDetail }) {
       </div>
 
       <EditSetModal open={editOpen} onClose={() => setEditOpen(false)} s={s} onSaved={invalidate} />
+      <ConfirmDialog open={resetOpen} onClose={() => setResetOpen(false)} title={t("set.resetProgress")} text={t("set.resetConfirm", { name: s.name })} confirmLabel={t("set.resetProgress")} busy={reset.isPending} onConfirm={() => reset.mutate()} />
       <ConfirmDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} title={t("set.delete")} text={t("set.deleteConfirm", { number: s.set_number })} danger confirmLabel={t("common.delete")} busy={del.isPending} onConfirm={() => del.mutate()} />
     </div>
   );
@@ -186,7 +211,7 @@ function CategoryChips({ s, onChanged }: { s: SetDetail; onChanged: () => void }
           <Tag className="h-3 w-3" /> {c.name}
         </Link>
       ))}
-      {me.permissions.import && /^\d{3,7}(-\d+)?$/.test(s.set_number) && (
+      {me.permissions.import && s.brand === "LEGO" && /^\d{3,7}(-\d+)?$/.test(s.set_number) && (
         <button className="chip" onClick={fetchCats} disabled={busy}>
           {busy ? <Spinner className="h-3 w-3" /> : <RefreshCw className="h-3 w-3" />} {t("set.fetchCategories")}
         </button>
@@ -203,7 +228,7 @@ function ManualsPanel({ s, onChanged }: { s: SetDetail; onChanged: () => void })
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{t("set.manuals")}</h2>
         <div className="flex flex-wrap gap-2">
-          {me.permissions.import && (
+          {me.permissions.import && s.brand === "LEGO" && (
             <Link to={`/discover?q=${encodeURIComponent(s.set_number)}`} className="btn-ghost">
               <Compass className="h-4 w-4" /> {t("set.findOnLego")}
             </Link>
@@ -237,6 +262,8 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
   const [confirmDel, setConfirmDel] = useState(false);
   const [replacing, setReplacing] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
+  const [coverOk, setCoverOk] = useState(true);
   const pct = m.progress && m.page_count ? m.progress.page / m.page_count : 0;
 
   const replace = async (file: File) => {
@@ -253,6 +280,21 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
       setReplacing(null);
     }
   };
+  const setCover = async (file: File | null) => {
+    try {
+      if (file) {
+        const form = new FormData();
+        form.append("file", file);
+        await api(`/manuals/${m.id}/image`, { form });
+      } else {
+        await api(`/manuals/${m.id}/image`, { method: "DELETE" });
+      }
+      setCoverOk(true);
+      onChanged();
+    } catch (e) {
+      toast(errorMessage(e, t), "error");
+    }
+  };
   const remove = async () => {
     try {
       await api(`/manuals/${m.id}`, { method: "DELETE" });
@@ -266,8 +308,13 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
   return (
     <li className="flex flex-wrap items-center gap-3 py-3">
       <Link to={`/read/${m.id}${m.progress ? `?page=${m.progress.page}` : ""}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="flex h-14 w-11 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-xs font-bold text-brand-700 dark:bg-brand-950/40 dark:text-brand-300">
-          {m.booklet_number}
+        <div className="relative flex h-20 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-brand-50 text-xs font-bold text-brand-700 dark:border-neutral-700 dark:bg-brand-950/40 dark:text-brand-300">
+          {coverOk ? (
+            <img src={m.cover} alt="" loading="lazy" decoding="async" className="h-full w-full bg-white object-cover" onError={() => setCoverOk(false)} />
+          ) : (
+            m.booklet_number
+          )}
+          {coverOk && <span className="absolute bottom-0.5 right-0.5 rounded bg-neutral-900/75 px-1 text-[10px] text-white">{m.booklet_number}</span>}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{m.name}</p>
@@ -297,7 +344,7 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
               <MoreVertical className="h-5 w-5" />
             </button>
             {menu && (
-              <div className="absolute right-0 z-20 mt-1 w-48 rounded-xl border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900" onMouseLeave={() => setMenu(false)}>
+              <div className="absolute right-0 z-20 mt-1 w-60 rounded-xl border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900" onMouseLeave={() => setMenu(false)}>
                 {me.permissions.upload && (
                   <>
                     <button className="btn-ghost w-full justify-start" onClick={() => { setMenu(false); setEdit(true); }}>
@@ -306,6 +353,14 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
                     <button className="btn-ghost w-full justify-start" onClick={() => { setMenu(false); fileRef.current?.click(); }}>
                       <RefreshCw className="h-4 w-4" /> {t("common.replace")}
                     </button>
+                    <button className="btn-ghost w-full justify-start" onClick={() => { setMenu(false); coverRef.current?.click(); }}>
+                      <ImagePlus className="h-4 w-4" /> {t("set.bookletImage")}
+                    </button>
+                    {m.has_custom_cover && (
+                      <button className="btn-ghost w-full justify-start" onClick={() => { setMenu(false); setCover(null); }}>
+                        <ImageOff className="h-4 w-4" /> {t("set.bookletImageRemove")}
+                      </button>
+                    )}
                   </>
                 )}
                 {me.permissions.edit_catalog && (
@@ -318,6 +373,7 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
           </div>
         )}
         <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => e.target.files?.[0] && replace(e.target.files[0])} />
+        <input ref={coverRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { if (e.target.files?.[0]) setCover(e.target.files[0]); e.target.value = ""; }} />
       </div>
       <EditManualModal open={edit} onClose={() => setEdit(false)} m={m} onSaved={onChanged} />
       <ConfirmDialog open={confirmDel} onClose={() => setConfirmDel(false)} title={t("common.delete")} text={t("set.manualDeleteConfirm", { name: m.name })} danger confirmLabel={t("common.delete")} onConfirm={remove} />
@@ -580,7 +636,7 @@ function EditSetModal({ open, onClose, s, onSaved }: { open: boolean; onClose: (
   const { t } = useI18n();
   const toast = useToast();
   const init = () => ({
-    name: s.name, theme: s.theme, subtheme: s.subtheme, year: s.year?.toString() ?? "", pieces: s.pieces?.toString() ?? "",
+    name: s.name, brand: s.brand, theme: s.theme, subtheme: s.subtheme, year: s.year?.toString() ?? "", pieces: s.pieces?.toString() ?? "",
     age_label: s.age_label, age_min: s.age_min?.toString() ?? "", description: s.description, keywords: s.keywords, instructions_url: s.instructions_url ?? "",
     categories: s.categories.map((c) => c.name).join(", "),
   });
@@ -619,6 +675,7 @@ function EditSetModal({ open, onClose, s, onSaved }: { open: boolean; onClose: (
     <Modal open={open} onClose={onClose} title={t("set.edit")} wide footer={<><button className="btn-secondary" onClick={onClose}>{t("common.cancel")}</button><button className="btn-primary" onClick={save} disabled={!form.name.trim()}>{t("common.save")}</button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">{inp("name", t("common.name"))}</div>
+        <div className="sm:col-span-2"><Field label={t("set.brand")} hint={t("set.brandHint")}><input className="input" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} /></Field></div>
         {inp("theme", t("common.theme"))}
         {inp("subtheme", t("common.subtheme"))}
         {inp("year", t("common.year"), { type: "number", min: 1932, max: 2100 })}

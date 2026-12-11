@@ -14,7 +14,7 @@ const SORTS = ["name", "number", "year", "age", "pieces", "added", "theme"] as c
 const AGE_PRESETS: [number | null, number | null, string][] = [
   [null, 5, "≤5"], [6, 8, "6–8"], [9, 12, "9–12"], [13, 17, "13–17"], [18, null, "18+"],
 ];
-const ARRAY_KEYS = ["theme", "subtheme", "category", "ownership", "build_status"];
+const ARRAY_KEYS = ["brand", "theme", "subtheme", "category", "ownership", "build_status"];
 const SCALAR_KEYS = ["q", "age_min", "age_max", "pieces_min", "pieces_max", "year_min", "year_max", "has_manuals", "sort", "order"];
 
 function useDebounced<T>(value: T, ms = 300) {
@@ -94,6 +94,18 @@ export function SetBrowser({ fixed = {}, title, subtitle, emptyText }: { fixed?:
 
   const filterPanel = (
     <div className="space-y-6">
+      {(facets.data?.brands ?? []).length > 1 && (
+        <div>
+          <p className="label">{t("set.brand")}</p>
+          <div className="flex flex-wrap gap-2">
+            {facets.data!.brands.map((b) => (
+              <button key={b.name} className={`chip ${params.getAll("brand").includes(b.name) ? "chip-active" : ""}`} onClick={() => toggle("brand", b.name)}>
+                {b.name} <span className="opacity-60">{b.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div>
         <p className="label">{t("common.theme")}</p>
         <div className="flex flex-wrap gap-2">

@@ -105,6 +105,23 @@ Good to know:
 - Uploads show progress and can be cancelled. Invalid files and duplicates (by SHA-256, across the whole library) are reported per file.
 - On a set page each manual's menu offers rename, replace and delete. Download is always available.
 
+### Booklet pictures
+
+Every booklet has a picture. By default it is the first page of the PDF (rendered once on the server and cached). To use your own picture, open the booklet's menu on the set page and choose *Change booklet picture*; *Use first PDF page* switches back. Sets without their own picture show their first booklet's picture. The simple interface shows a picture per booklet whenever a set has several.
+
+### Non-LEGO booklets
+
+Booklets from other brands or your own creations can be added too: set **Brand** to anything other than LEGO when creating the item (on *Upload PDFs* or with *Edit set*). The item number is then optional and generated when left empty. The library gets a brand filter once there is more than one brand. Discover and LEGO category lookups only apply to LEGO items.
+
+## Your collection and progress
+
+- Tick the checkbox on any set card (or *I own this* on the set page) to mark it as owned; untick to remove it.
+- **Reset progress** on a set page starts a set over for you: it clears your reading positions in all its booklets, its build status and build sessions. Ownership and notes stay, and other users are not affected.
+
+## Profile pictures
+
+Upload a picture in *Settings → Profile*. Administrators can set pictures for everyone in *Settings → Users* (tap the picture). Pictures are cropped to a square and re-encoded, which also removes location data. They appear on the sign-in tiles, in the sidebar and in the simple interface.
+
 ## Reading manuals
 
 Keyboard shortcuts in the reader: `←`/`→` or `PageUp`/`PageDown` turn pages, `Space` at the bottom of a page goes to the next one, `Home`/`End`, `+`/`−` zoom, `W` fit width, `P` fit page, `F` fullscreen, `Esc` back. On touch devices swipe left/right to turn pages, pinch to zoom, double-tap to switch between fit width and fit page. PDFs are streamed with HTTP range requests, so large manuals open quickly.

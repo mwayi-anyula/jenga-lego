@@ -131,7 +131,8 @@ def create_backup(kind: str = "manual") -> str:
             for folder in ("manuals", "images"):
                 root = s.data_dir / folder
                 for p in sorted(root.rglob("*")):
-                    if p.is_file() and not p.name.endswith((".tmp", ".part")):
+                    # images/thumbs holds rendered first pages: rebuilt on demand, not worth backing up.
+                    if p.is_file() and not p.name.endswith((".tmp", ".part")) and not (folder == "images" and p.relative_to(root).parts[0] == "thumbs"):
                         arc = f"{folder}/{p.relative_to(root).as_posix()}"
                         zf.write(p, arc, compress_type=zipfile.ZIP_STORED if p.suffix.lower() in (".pdf", ".jpg", ".png", ".webp", ".gif") else zipfile.ZIP_DEFLATED)
                         files += 1

@@ -49,6 +49,7 @@ class User(Base):
     language: Mapped[str | None] = mapped_column(String(8), nullable=True)
     theme: Mapped[str] = mapped_column(String(8), default="system")
     ui_mode: Mapped[str] = mapped_column(String(8), default="full")  # full | simple (child-friendly)
+    avatar_path: Mapped[str | None] = mapped_column(String(512), nullable=True)  # relative to images dir
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -58,6 +59,13 @@ class User(Base):
     @property
     def has_password(self) -> bool:
         return bool(self.password_hash)
+
+    @property
+    def avatar(self) -> str | None:
+        if not self.avatar_path:
+            return None
+        # The file name carries a random part, so it doubles as a cache buster.
+        return f"/api/avatars/{self.id}?v={self.avatar_path.rsplit('/', 1)[-1].split('.')[0][-8:]}"
 
 
 class AuthSession(Base):
@@ -81,6 +89,8 @@ class LegoSet(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     set_number: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(255), index=True)
+    # "LEGO" for official sets; anything else (other brands, own creations) is a non-LEGO item.
+    brand: Mapped[str] = mapped_column(String(64), default="LEGO", index=True)
     theme: Mapped[str] = mapped_column(String(128), default="", index=True)
     subtheme: Mapped[str] = mapped_column(String(128), default="", index=True)
     year: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
@@ -134,6 +144,7 @@ class Manual(Base):
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_url: Mapped[str | None] = mapped_column(String(1024), nullable=True, index=True)
     original_filename: Mapped[str] = mapped_column(String(255), default="")
+    image_path: Mapped[str | None] = mapped_column(String(512), nullable=True)  # custom booklet cover
     uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
