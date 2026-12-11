@@ -124,6 +124,10 @@ class ImportWorker:
             lego_set = upsert_set(db, number, provider.name, locale, info)
             job.set_id = lego_set.id
             opts = job.options or {}
+            if opts.get("mark_owned"):
+                from .catalog import mark_owned
+
+                mark_owned(db, job.user_id, lego_set.id)
             booklets = [b for b in info.get("booklets", []) if opts.get("include_additional", True) or not b.get("additional")]
             queue_items(db, job, lego_set, booklets, bool(opts.get("include_image", True)), provider.is_allowed_download)
             if not booklets:

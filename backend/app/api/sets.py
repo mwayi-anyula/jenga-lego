@@ -254,7 +254,7 @@ def mark_viewed(set_id: int, user: User = Depends(get_current_user), db: Session
 
 
 @router.post("/sets", status_code=201)
-def create_set(body: SetIn, user: User = Depends(require_permission("upload")), db: Session = Depends(get_db)):
+def create_set(body: SetIn, owned: bool = False, user: User = Depends(require_permission("upload")), db: Session = Depends(get_db)):
     from ..services.catalog import auto_set_number, normalize_brand
 
     body.brand = normalize_brand(body.brand)
@@ -266,6 +266,11 @@ def create_set(body: SetIn, user: User = Depends(require_permission("upload")), 
     s = LegoSet(**body.model_dump(), source="manual", extra={"auto_number": True} if auto else {})
     db.add(s)
     db.flush()
+    if owned:
+        from ..services.catalog import mark_owned
+
+        mark_owned(db, user.id, s.id)
+        db.flush()
     log.info("set created", extra={"set": s.set_number, "by": user.username})
     return detail_for(db, s, user)
 

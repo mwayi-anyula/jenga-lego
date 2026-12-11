@@ -57,6 +57,7 @@ async def upload_manual(
     new_set_pieces: int | None = Form(None),
     new_set_age: str = Form(""),
     new_set_brand: str = Form("LEGO"),
+    new_set_owned: bool = Form(False),
     name: str = Form(""),
     booklet_number: int | None = Form(None),
     language: str = Form(""),
@@ -106,6 +107,10 @@ async def upload_manual(
             lego_set = LegoSet(**data.model_dump(), source="upload", extra={"auto_number": True} if auto else {})
             db.add(lego_set)
             db.flush()
+            if new_set_owned:
+                from ..services.catalog import mark_owned
+
+                mark_owned(db, user.id, lego_set.id)
     try:
         manual = await run_in_threadpool(
             ingest_pdf,
@@ -247,8 +252,19 @@ def put_progress(manual_id: int, body: ProgressIn, user: User = Depends(get_curr
     page = min(body.page, m.page_count) if m.page_count else body.page
     p = db.scalar(select(ReadingProgress).where(ReadingProgress.user_id == user.id, ReadingProgress.manual_id == manual_id))
     if p is None:
+        # Opening a booklet and only looking at the cover is not progress: nothing is stored
+        # until a later page is reached.
+        if page <= 1:
+            return None
         p = ReadingProgress(user_id=user.id, manual_id=manual_id)
         db.add(p)
     p.page, p.zoom, p.zoom_mode, p.updated_at = page, body.zoom, body.zoom_mode, utcnow()
     db.flush()
     return {"page": p.page, "zoom": p.zoom, "zoom_mode": p.zoom_mode}
+
+
+@router.delete("/manuals/{manual_id}/progress", status_code=204)
+def reset_manual_progress(manual_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Start one booklet over (for the current user only)."""
+    _get_manual(db, manual_id)
+    db.query(ReadingProgress).filter(ReadingProgress.user_id == user.id, ReadingProgress.manual_id == manual_id).delete(synchronize_session=False)

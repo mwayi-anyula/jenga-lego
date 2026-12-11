@@ -30,7 +30,7 @@ export default function UploadPage() {
   const [params] = useSearchParams();
   const [mode, setMode] = useState<"existing" | "new">(params.get("set") ? "existing" : "existing");
   const [setId, setSetId] = useState<number | null>(params.get("set") ? Number(params.get("set")) : null);
-  const [newSet, setNewSet] = useState({ brand: "LEGO", number: "", name: "", theme: "", year: "", pieces: "", age: "" });
+  const [newSet, setNewSet] = useState({ brand: "LEGO", number: "", name: "", theme: "", year: "", pieces: "", age: "", owned: false });
   const isLego = !newSet.brand.trim() || newSet.brand.trim().toLowerCase() === "lego";
   const [items, setItems] = useState<Item[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -83,6 +83,7 @@ export default function UploadPage() {
         if (newSet.year) form.append("new_set_year", newSet.year);
         if (newSet.pieces) form.append("new_set_pieces", newSet.pieces);
         form.append("new_set_age", newSet.age.trim());
+        if (newSet.owned) form.append("new_set_owned", "true");
       }
       update(item.id, { status: "uploading", progress: 0, error: undefined });
       const h = uploadWithProgress<{ set_id: number }>("/manuals/upload", form, (l, tot) => update(item.id, { progress: l / tot }));
@@ -139,6 +140,10 @@ export default function UploadPage() {
               <Field label={t("common.year")}><input className="input" type="number" min={1932} max={2100} value={newSet.year} onChange={(e) => setNewSet({ ...newSet, year: e.target.value })} /></Field>
               <Field label={t("lib.sort.pieces")}><input className="input" type="number" min={0} value={newSet.pieces} onChange={(e) => setNewSet({ ...newSet, pieces: e.target.value })} /></Field>
               <Field label={t("common.age")}><input className="input" value={newSet.age} onChange={(e) => setNewSet({ ...newSet, age: e.target.value })} placeholder="8+" /></Field>
+              <label className="flex min-h-11 items-center gap-2 text-sm font-medium sm:col-span-2">
+                <input type="checkbox" checked={newSet.owned} onChange={(e) => setNewSet({ ...newSet, owned: e.target.checked })} className="h-5 w-5 accent-emerald-600" />
+                {t("set.iOwnThis")}
+              </label>
             </div>
           )}
         </div>

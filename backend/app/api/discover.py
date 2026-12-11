@@ -131,7 +131,11 @@ def create_import(body: ImportIn, user: User = Depends(require_permission("impor
     cached = _cache_get(db, f"{p.name}:set:{body.locale}:{num}") or {}
     meta = body.metadata.model_dump() if body.metadata else {}
     lego_set = upsert_set(db, num, p.name, body.locale, cached, meta)
-    # Note: importing never changes anyone's ownership.
+    # Importing only changes ownership when the importing user ticks "I own this".
+    if body.mark_owned:
+        from ..services.catalog import mark_owned
+
+        mark_owned(db, user.id, lego_set.id)
     job = ImportJob(user_id=user.id, set_id=lego_set.id, set_number=num, provider=p.name, status="queued", locale=body.locale)
     db.add(job)
     db.flush()
@@ -146,7 +150,8 @@ def create_import(body: ImportIn, user: User = Depends(require_permission("impor
 @router.post("/bulk-import", status_code=201)
 def bulk_import(body: BulkImportIn, user: User = Depends(require_permission("import")), db: Session = Depends(get_db)):
     """Import several explicitly chosen sets. Each set becomes its own job: the worker looks it up
-    on LEGO.com, adds it to the catalog and downloads its booklets (never marks anything owned)."""
+    on LEGO.com, adds it to the catalog and downloads its booklets (and marks it owned for the
+    importing user when asked)."""
     p = _provider(body.provider)
     numbers: list[str] = []
     invalid: list[str] = []
@@ -161,7 +166,7 @@ def bulk_import(body: BulkImportIn, user: User = Depends(require_permission("imp
     jobs = []
     for num in numbers:
         job = ImportJob(user_id=user.id, set_number=num, provider=p.name, status="queued", resolve=True, locale=body.locale,
-                        options={"include_image": body.include_image, "include_additional": body.include_additional})
+                        options={"include_image": body.include_image, "include_additional": body.include_additional, "mark_owned": body.mark_owned})
         db.add(job)
         jobs.append(job)
     db.flush()

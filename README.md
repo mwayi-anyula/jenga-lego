@@ -115,7 +115,8 @@ Booklets from other brands or your own creations can be added too: set **Brand**
 
 ## Your collection and progress
 
-- Tick the checkbox on any set card (or *I own this* on the set page) to mark it as owned; untick to remove it.
+- Tick the checkbox on any set card (or *I own this* on the set page) to mark it as owned; untick to remove it. When adding a new entry (*Upload PDFs* → new item, or importing from Discover) tick *I own this* to mark it owned right away.
+- Reading progress is only saved once you go past the first page, so just opening a booklet doesn't count. The ↺ button next to a booklet resets that booklet only.
 - **Reset progress** on a set page starts a set over for you: it clears your reading positions in all its booklets, its build status and build sessions. Ownership and notes stay, and other users are not affected.
 
 ## Profile pictures

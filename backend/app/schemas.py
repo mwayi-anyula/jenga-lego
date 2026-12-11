@@ -216,6 +216,7 @@ class ImportIn(BaseModel):
     booklets: list[ImportBookletIn] = Field(default_factory=list, max_length=50)
     include_image: bool = True
     metadata: SetIn | None = None
+    mark_owned: bool = False  # "I own this": marks the set owned for the importing user
 
 
 class BulkImportIn(BaseModel):
@@ -224,6 +225,7 @@ class BulkImportIn(BaseModel):
     locale: str = "en-us"
     include_image: bool = True
     include_additional: bool = True
+    mark_owned: bool = False
 
 
 class BackupScheduleIn(BaseModel):

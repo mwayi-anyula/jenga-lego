@@ -260,6 +260,7 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
   const [menu, setMenu] = useState(false);
   const [edit, setEdit] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [replacing, setReplacing] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
@@ -294,6 +295,16 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
     } catch (e) {
       toast(errorMessage(e, t), "error");
     }
+  };
+  const resetProgress = async () => {
+    try {
+      await api(`/manuals/${m.id}/progress`, { method: "DELETE" });
+      toast(t("set.progressReset"));
+      onChanged();
+    } catch (e) {
+      toast(errorMessage(e, t), "error");
+    }
+    setConfirmReset(false);
   };
   const remove = async () => {
     try {
@@ -330,6 +341,11 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
         <Link to={`/read/${m.id}${m.progress ? `?page=${m.progress.page}` : ""}`} className="btn-primary min-h-10 px-3">
           <BookOpen className="h-4 w-4" /> {m.progress ? t("set.resume", { page: m.progress.page }) : t("set.read")}
         </Link>
+        {m.progress && (
+          <button className="icon-btn" onClick={() => setConfirmReset(true)} aria-label={t("set.resetBooklet")} title={t("set.resetBooklet")}>
+            <RotateCcw className="h-5 w-5" />
+          </button>
+        )}
         <a className="icon-btn" href={`/api/manuals/${m.id}/file?download=1`} aria-label={t("common.download")} title={t("common.download")}>
           <Download className="h-5 w-5" />
         </a>
@@ -376,6 +392,7 @@ function ManualRow({ m, onChanged, f }: { m: Manual; onChanged: () => void; f: R
         <input ref={coverRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { if (e.target.files?.[0]) setCover(e.target.files[0]); e.target.value = ""; }} />
       </div>
       <EditManualModal open={edit} onClose={() => setEdit(false)} m={m} onSaved={onChanged} />
+      <ConfirmDialog open={confirmReset} onClose={() => setConfirmReset(false)} title={t("set.resetBooklet")} text={t("set.resetBookletConfirm", { name: m.name })} confirmLabel={t("set.resetBooklet")} onConfirm={resetProgress} />
       <ConfirmDialog open={confirmDel} onClose={() => setConfirmDel(false)} title={t("common.delete")} text={t("set.manualDeleteConfirm", { name: m.name })} danger confirmLabel={t("common.delete")} onConfirm={remove} />
     </li>
   );

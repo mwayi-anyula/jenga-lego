@@ -101,3 +101,19 @@ def auto_set_number(db, brand: str, name: str) -> str:
         candidate = f"{base}-{n}"[:32]
         n += 1
     return candidate
+
+
+def mark_owned(db, user_id: int | None, set_id: int) -> None:
+    """Mark a set as owned for one user (used when adding a new entry with "I own this")."""
+    if user_id is None:
+        return
+    from sqlalchemy import select as _select
+
+    from ..models import CollectionEntry, utcnow
+
+    c = db.scalar(_select(CollectionEntry).where(CollectionEntry.user_id == user_id, CollectionEntry.set_id == set_id))
+    if c is None:
+        c = CollectionEntry(user_id=user_id, set_id=set_id)
+        db.add(c)
+    c.ownership = "owned"
+    c.updated_at = utcnow()

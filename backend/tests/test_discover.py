@@ -122,12 +122,13 @@ def test_discover_and_selective_import(admin, fake_lego):
     assert s["image"] is not None  # artwork stored locally
     assert s["ownership"] == "not_owned"  # never auto-owned
     # Now add booklet 1 to the existing set - no duplicate set record; re-importing b2 is a duplicate.
-    job2 = admin.post("/api/discover/import", json={"set_number": "40468", "booklets": [d["booklets"][0], b2]}).json()
+    job2 = admin.post("/api/discover/import", json={"set_number": "40468", "booklets": [d["booklets"][0], b2], "mark_owned": True}).json()
     job2 = wait_job(admin, job2["id"])
     assert job2["status"] == "completed"
     assert [i["status"] for i in job2["items"]] == ["done", "duplicate"]
     assert admin.get("/api/sets", params={"q": "40468"}).json()["total"] == 1
     assert len(admin.get(f"/api/sets/{job['set_id']}").json()["manuals"]) == 2
+    assert admin.get(f"/api/sets/{job['set_id']}").json()["ownership"] == "owned"
     d2 = admin.get("/api/discover/sets/40468").json()
     assert [b["in_library"] for b in d2["booklets"]] == [True, True, False] and d2["local_set_id"] == job["set_id"]
 
@@ -224,10 +225,11 @@ def test_bulk_import_only_chosen_sets(admin, fake_lego):
     assert len(s["categories"]) == 4
     assert admin.get("/api/sets").json()["total"] == 1  # nothing else imported
     # Bulk again: the set is reused and booklets are recognised as duplicates.
-    r = admin.post("/api/discover/bulk-import", json={"set_numbers": ["40468"], "include_image": False})
+    r = admin.post("/api/discover/bulk-import", json={"set_numbers": ["40468"], "include_image": False, "mark_owned": True})
     importer.worker.wait_idle(20)
     j = admin.get(f"/api/discover/imports/{r.json()['jobs'][0]['id']}").json()
     assert [i["status"] for i in j["items"]] == ["duplicate", "duplicate", "done"]
+    assert admin.get(f"/api/sets/{ok['set_id']}").json()["ownership"] == "owned"  # "I own this" ticked
     assert admin.get("/api/sets").json()["total"] == 1
     assert admin.post("/api/discover/bulk-import", json={"set_numbers": ["taxi"]}).status_code == 400
 

@@ -131,3 +131,28 @@ def test_owned_toggle_and_reset_progress(admin):
     with as_user(admin, "bob"):  # other users keep their progress
         assert admin.get(f"/api/manuals/{m1['id']}/progress").json()["page"] == 4
     assert admin.put(f"/api/sets/{s['id']}/collection", json={"ownership": "not_owned"}).json()["ownership"] == "not_owned"
+
+
+def test_first_page_only_is_not_progress_and_booklet_reset(admin):
+    s = create_set(admin)
+    m1 = upload_pdf(admin, s["id"], make_pdf(5, "p1")).json()
+    m2 = upload_pdf(admin, s["id"], make_pdf(5, "p2")).json()
+    assert admin.put(f"/api/manuals/{m1['id']}/progress", json={"page": 1}).json() is None
+    assert admin.get(f"/api/manuals/{m1['id']}/progress").json() is None
+    assert admin.get("/api/simple/booklets").json()[0]["last_activity"] is None
+    admin.put(f"/api/manuals/{m1['id']}/progress", json={"page": 3})
+    # Once registered, going back to page 1 is remembered.
+    assert admin.put(f"/api/manuals/{m1['id']}/progress", json={"page": 1}).json()["page"] == 1
+    admin.put(f"/api/manuals/{m2['id']}/progress", json={"page": 4})
+    assert admin.delete(f"/api/manuals/{m1['id']}/progress").status_code == 204
+    assert admin.get(f"/api/manuals/{m1['id']}/progress").json() is None
+    assert admin.get(f"/api/manuals/{m2['id']}/progress").json()["page"] == 4
+
+
+def test_owned_when_adding_new_entries(admin):
+    assert admin.post("/api/sets", params={"owned": "true"}, json={"set_number": "1", "name": "A"}).json()["ownership"] == "owned"
+    assert admin.post("/api/sets", json={"set_number": "2", "name": "B"}).json()["ownership"] == "not_owned"
+    r = admin.post("/api/manuals/upload", data={"new_set_number": "3", "new_set_name": "C", "new_set_owned": "true"},
+                   files={"file": ("m.pdf", make_pdf(marker="own"), "application/pdf")})
+    assert r.status_code == 201
+    assert admin.get(f"/api/sets/{r.json()['set_id']}").json()["ownership"] == "owned"

@@ -140,11 +140,12 @@ function BulkConfirmButton({ numbers, locale, label, onDone }: { numbers: string
   const [busy, setBusy] = useState(false);
   const [includeImage, setIncludeImage] = useState(true);
   const [includeAdditional, setIncludeAdditional] = useState(true);
+  const [owned, setOwned] = useState(false);
   const run = async () => {
     setBusy(true);
     try {
       const res = await api<{ invalid: string[] }>("/discover/bulk-import", {
-        body: { set_numbers: numbers, locale, include_image: includeImage, include_additional: includeAdditional },
+        body: { set_numbers: numbers, locale, include_image: includeImage, include_additional: includeAdditional, mark_owned: owned },
       });
       toast(t("disc.queued"));
       if (res.invalid.length) toast(t("disc.bulkInvalid", { list: res.invalid.join(", ") }), "error");
@@ -171,6 +172,10 @@ function BulkConfirmButton({ numbers, locale, label, onDone }: { numbers: string
         <label className="flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" checked={includeImage} onChange={(e) => setIncludeImage(e.target.checked)} className="h-5 w-5 accent-brand-600" />
           {t("disc.includeImage")}
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={owned} onChange={(e) => setOwned(e.target.checked)} className="h-5 w-5 accent-emerald-600" />
+          {t("set.iOwnThis")}
         </label>
       </ConfirmDialog>
     </>
@@ -215,6 +220,7 @@ function SetImporter({ setNumber, locale }: { setNumber: string; locale: string 
   const [url, setUrl] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [includeImage, setIncludeImage] = useState(true);
+  const [owned, setOwned] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const notFound = details.error instanceof ApiError && details.error.status === 404;
@@ -257,6 +263,7 @@ function SetImporter({ setNumber, locale }: { setNumber: string; locale: string 
           set_number: setNumber,
           locale,
           include_image: includeImage,
+          mark_owned: owned,
           booklets: sel.map((b) => ({ url: b.url, name: b.name, booklet_number: b.booklet_number, language: b.language })),
           metadata: {
             set_number: setNumber, name: info.name || `LEGO ${setNumber}`, theme: info.theme, subtheme: info.subtheme, year: info.year, pieces: info.pieces,
@@ -391,6 +398,10 @@ function SetImporter({ setNumber, locale }: { setNumber: string; locale: string 
         <label className="mt-4 flex min-h-11 items-center gap-2 text-sm">
           <input type="checkbox" checked={includeImage} onChange={(e) => setIncludeImage(e.target.checked)} className="h-5 w-5 accent-brand-600" />
           {t("disc.includeImage")}
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={owned} onChange={(e) => setOwned(e.target.checked)} className="h-5 w-5 accent-emerald-600" />
+          {t("set.iOwnThis")}
         </label>
       </ConfirmDialog>
     </section>

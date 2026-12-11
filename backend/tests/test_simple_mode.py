@@ -90,7 +90,7 @@ def test_simple_booklets_order(admin):
     time.sleep(0.01)
     admin.put(f"/api/sets/{c['id']}/build", json={"status": "building"})
     time.sleep(0.01)
-    admin.put(f"/api/manuals/{b1['id']}/progress", json={"page": 1})
+    admin.put(f"/api/manuals/{b1['id']}/progress", json={"page": 2})
 
     rows = admin.get("/api/simple/booklets").json()
     assert [(x["set_name"], x["booklet_number"]) for x in rows] == [("Bravo", 1), ("Charlie", 1), ("Alpha", 1), ("Alpha", 2)]

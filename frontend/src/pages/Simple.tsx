@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGrid, LogOut, Menu, Search, X } from "lucide-react";
+import { ArrowUp, LayoutGrid, LogOut, Menu, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAuth, useMe } from "../lib/auth";
 import { useI18n } from "../i18n";
@@ -24,6 +24,18 @@ export default function SimplePage() {
   const me = useMe();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [showTop, setShowTop] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 400);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  const toggleSearch = () => {
+    if (searchOpen) setQuery("");
+    setSearchOpen((v) => !v);
+  };
   const q = useQuery({ queryKey: ["simple-booklets"], queryFn: () => api<SimpleBooklet[]>("/simple/booklets"), refetchOnMount: "always" });
 
   const items = useMemo(() => {
@@ -39,32 +51,38 @@ export default function SimplePage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-amber-50 via-white to-sky-50 dark:from-neutral-950 dark:via-neutral-950 dark:to-neutral-900">
       <header className="sticky top-0 z-20 border-b border-black/5 bg-white/85 backdrop-blur dark:border-white/10 dark:bg-neutral-950/85">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+        <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
           <Avatar src={me.avatar} name={me.display_name || me.username} className="h-12 w-12 text-xl" rounded="rounded-2xl" />
           <h1 className="min-w-0 flex-1 text-lg font-bold leading-tight sm:text-2xl">{t("simple.greeting", { name: me.display_name || me.username })}</h1>
+          <button
+            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${searchOpen ? "bg-brand-600 text-white" : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-200"}`}
+            onClick={toggleSearch}
+            aria-label={t("simple.search")}
+            aria-expanded={searchOpen}
+          >
+            {searchOpen ? <X className="h-6 w-6" /> : <Search className="h-6 w-6" />}
+          </button>
           <SimpleMenu />
         </div>
+        {searchOpen && (
+          <div className="px-4 pb-3 sm:px-6">
+            <label className="relative block">
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-neutral-400" aria-hidden />
+              <input
+                autoFocus
+                className="w-full rounded-2xl border-2 border-neutral-200 bg-white py-3 pl-14 pr-4 text-lg shadow-sm outline-none focus:border-brand-500 dark:border-neutral-800 dark:bg-neutral-900"
+                placeholder={t("simple.search")}
+                aria-label={t("simple.search")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && toggleSearch()}
+              />
+            </label>
+          </div>
+        )}
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-16 pt-5">
-        {total > 12 && (
-          <label className="relative mb-6 block">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-neutral-400" aria-hidden />
-            <input
-              className="w-full rounded-2xl border-2 border-neutral-200 bg-white py-4 pl-14 pr-12 text-lg shadow-sm outline-none focus:border-brand-500 dark:border-neutral-800 dark:bg-neutral-900"
-              placeholder={t("simple.search")}
-              aria-label={t("simple.search")}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {query && (
-              <button className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800" onClick={() => setQuery("")} aria-label={t("common.clear")}>
-                <X className="h-5 w-5" />
-              </button>
-            )}
-          </label>
-        )}
-
+      <main className="px-4 pb-24 pt-5 sm:px-6">
         {q.isLoading ? (
           <Loading />
         ) : q.error ? (
@@ -80,6 +98,16 @@ export default function SimplePage() {
           </div>
         )}
       </main>
+      {showTop && (
+        <button
+          className="fixed bottom-5 right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-brand-600 text-white shadow-lg transition hover:bg-brand-700 active:scale-95"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          aria-label={t("simple.top")}
+          title={t("simple.top")}
+        >
+          <ArrowUp className="h-7 w-7" />
+        </button>
+      )}
     </div>
   );
 }
@@ -88,7 +116,7 @@ function Section({ title, items, onOpen, showTitle }: { title: string; items: Si
   return (
     <section>
       {showTitle && <h2 className="mb-3 text-xl font-bold text-neutral-700 dark:text-neutral-200">{title}</h2>}
-      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
         {items.map((b) => (
           <li key={b.manual_id}>
             <Tile b={b} onOpen={onOpen} />
